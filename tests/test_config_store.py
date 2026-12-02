@@ -24,14 +24,12 @@ class ConfigStoreTests(unittest.TestCase):
                 cnpj_municipio="00.000.000/0001-00",
                 cnpj_saude="00.000.000/0001-01",
                 conta_prefeitura="11111-1",
-                conta_educacao="33333-3",
                 conta_saude="22222-2",
             )
             salvar(config, caminho)
             lido = carregar(caminho)
             self.assertEqual(lido.municipio, "MUNICÍPIO TESTE")
             self.assertEqual(lido.conta_prefeitura, "11111-1")
-            self.assertEqual(lido.conta_educacao, "33333-3")
             self.assertEqual(lido.conta_saude, "22222-2")
             self.assertFalse((Path(temp) / "config.json.bak").exists())
 
@@ -61,8 +59,6 @@ class ConfigStoreTests(unittest.TestCase):
             legado = temp / ".env"
             legado.write_text(
                 "AUCTIONREPORT_MUNICIPIO=MUNICÍPIO LEGADO\n"
-                "AUCTIONREPORT_SUBTITULO_EDUCACAO=Secretaria Legada\n"
-                "AUCTIONREPORT_CONTA_EDUCACAO=88888-8\n"
                 "AUCTIONREPORT_CONTA_SAUDE=99999-9\n",
                 encoding="utf-8",
             )
@@ -73,12 +69,8 @@ class ConfigStoreTests(unittest.TestCase):
                 migrado = migrar_legado(destino)
             self.assertIsNotNone(migrado)
             self.assertEqual(migrado.municipio, "MUNICÍPIO LEGADO")
-            self.assertEqual(migrado.subtitulo_educacao, "Secretaria Legada")
-            self.assertEqual(migrado.conta_educacao, "88888-8")
             dados = json.loads(destino.read_text(encoding="utf-8"))
             self.assertEqual(dados["municipio"], "MUNICÍPIO LEGADO")
-            self.assertEqual(dados["subtitulo_educacao"], "Secretaria Legada")
-            self.assertEqual(dados["conta_educacao"], "88888-8")
             self.assertEqual(dados["conta_saude"], "99999-9")
 
 

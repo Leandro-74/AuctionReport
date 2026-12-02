@@ -1392,7 +1392,6 @@ def novo_leilao(estado: Estado) -> None:
     relatorios: list[tuple[str, str]] = []
     for label, titulo in (
         ("Prefeitura", "Relatório da Prefeitura"),
-        ("Educação", "Relatório da Educação (opcional)"),
         ("Saúde", "Relatório da Saúde"),
     ):
         console.print(f"[bold]{titulo}[/]")
@@ -1490,7 +1489,7 @@ def novo_leilao_vazio(estado: Estado) -> None:
         return
     grupos = [
         copy.deepcopy(DEFAULT_GROUPS[nome])
-        for nome in ("Prefeitura", "Educação", "Saúde")
+        for nome in ("Prefeitura", "Saúde")
     ]
     try:
         data = criar_leilao(
@@ -1623,7 +1622,6 @@ def atualizar_leilao(estado: Estado) -> None:
     relatorios: list[tuple[str, str]] = []
     for label, titulo in (
         ("Prefeitura", "Relatório atualizado da Prefeitura"),
-        ("Educação", "Relatório atualizado da Educação (opcional)"),
         ("Saúde", "Relatório atualizado da Saúde"),
     ):
         console.print(f"[bold]{titulo}[/]")
@@ -1846,7 +1844,7 @@ def main_tui() -> int:
                 ("4", "Atualizar com PDFs", "Comparar PDFs novos com o banco atual"),
                 ("5", "Exportar", "Gerar o XLSX para revisão"),
                 ("6", "Conferir", "Validar somas e avisos"),
-                ("7", "Grupos e contas", "Grupos, contas de depósito e configuração padrão"),
+                ("7", "Grupos e contas", "Grupos, contas de depósito e padrões do .env"),
                 ("8", "Migrar planilha antiga", "Converter um .xlsx antigo em banco"),
                 ("9", "Novo leilão vazio", "Criar um leilão em branco"),
                 ("10", "Configuração padrão", "Editar a configuração do usuário"),

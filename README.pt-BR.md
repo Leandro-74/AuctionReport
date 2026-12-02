@@ -14,8 +14,8 @@
 
 O AuctionReport é uma ferramenta local em Python que monta os relatórios de bens de
 leilão de um município brasileiro. Ela lê os PDFs exportados pelo sistema BIRT
-(Prefeitura, Saúde e, se houver, Educação), lê o projeto de lei que define os lotes e
-guarda o leilão em um banco SQLite.
+(Prefeitura e Saúde), lê o projeto de lei que define os lotes e guarda o leilão em um
+banco SQLite.
 
 Cada leilão fica em uma pasta própria, com os PDFs de origem e os arquivos gerados.
 Os dados são editados em uma interface TUI no terminal. O XLSX final é gerado quando
@@ -23,8 +23,8 @@ necessário. Abra-o para revisar e exporte para PDF manualmente se precisar.
 
 ## Funcionalidades
 
-- Lê os PDFs atuais de **Consulta de Bem** da Prefeitura, da Saúde e, se houver, da
-  Educação, incluindo as contas de débito e crédito.
+- Lê os PDFs atuais de **Consulta de Bem** da Prefeitura e da Saúde, incluindo as
+  contas de débito e crédito.
 - Lê o **Projeto de Lei** e identifica os lotes, os patrimônios citados e os valores
   avaliados.
 - Cria uma **pasta e um banco SQLite** para cada leilão.
@@ -122,13 +122,11 @@ Os campos são:
 | `municipio` | Nome do município usado nos títulos dos relatórios |
 | `titulo_saude` | Título do fundo de saúde |
 | `subtitulo_prefeitura` | Subtítulo da Prefeitura |
-| `subtitulo_educacao` | Subtítulo da Educação |
 | `subtitulo_saude` | Subtítulo da Saúde |
 | `agencia` | Agência bancária padrão |
 | `cnpj_municipio` | CNPJ do município |
 | `cnpj_saude` | CNPJ do fundo de saúde |
 | `conta_prefeitura` | Conta corrente da Prefeitura |
-| `conta_educacao` | Conta corrente da Educação |
 | `conta_saude` | Conta corrente da Saúde |
 
 Esses valores são apenas padrões. Cada leilão guarda os próprios grupos e contas de
@@ -268,9 +266,9 @@ não mover tudo por acidente.
 ### Mesmo código em origens diferentes
 
 Cada código de patrimônio identifica um bem dentro da sua origem. O mesmo código pode
-existir na Prefeitura, na Educação e na Saúde, por exemplo o código `3500`. Quando um
-código aparece em mais de uma origem, a TUI pede a origem ao editar e oferece um filtro
-de origem ao mover ou remover bens.
+existir na Prefeitura e na Saúde, por exemplo o código `3500`. Quando um código aparece
+em mais de uma origem, a TUI pede a origem ao editar e oferece um filtro de origem ao
+mover ou remover bens.
 
 ### Editar lote
 
@@ -352,8 +350,7 @@ Aparência reproduzida do modelo:
 As abas auxiliares são criadas automaticamente conforme os dados:
 
 - `Relatório Todos os Veículos` — todos os veículos;
-- `Relatório Veículos` — veículos da Prefeitura/Educação (quando há também veículos
-  da Saúde);
+- `Relatório Veículos` — veículos municipais (quando há também veículos da Saúde);
 - `Relatório Veículos Hospital` — veículos da Saúde (quando há também veículos
   municipais);
 - `Relatório Mobiliário em Geral` — móveis municipais;
@@ -370,7 +367,7 @@ A TUI é o fluxo recomendado, mas os comandos continuam disponíveis para automa
 No Windows:
 
 ```powershell
-python -m leilao novo --prefeitura "Report_prefeitura.pdf" --educacao "Report_educação.pdf" --saude "Report_saúde.pdf" --pl "Projeto de Lei.pdf" --pasta leiloes/2026-2
+python -m leilao novo --prefeitura "Report_prefeitura.pdf" --saude "Report_saúde.pdf" --pl "Projeto de Lei.pdf" --pasta leiloes/2026-2
 
 python -m leilao conferir leiloes/2026-2/leilao.db
 
@@ -413,7 +410,7 @@ Regras conferidas pelo banco e pela validação:
 - os nomes de grupo são únicos dentro do leilão;
 - os nomes de conta são únicos dentro do leilão;
 - os códigos de bem são únicos dentro de cada origem;
-- o mesmo código pode existir na Prefeitura, na Educação e na Saúde;
+- o mesmo código pode existir na Prefeitura e na Saúde;
 - todo lote precisa apontar para um grupo existente;
 - um lote pode apontar para uma conta, e a mesma conta pode ser usada por vários lotes;
 - todo bem precisa apontar para um lote existente ou ficar sem lote.
@@ -442,7 +439,7 @@ A planilha antiga tem estas abas:
 | Conta Crédito / Conta Débito | Contas contábeis. Podem ficar vazias. |
 | Descrição | Descrição que sai no relatório. |
 | Valor Contábil | Valor do sistema, usado só como referência. |
-| Origem | Prefeitura, Educação ou Saúde. |
+| Origem | Prefeitura ou Saúde. |
 | Categoria | Veículos, Mobiliário, Informática, Hospitalar ou Outros. |
 | Observação | Texto livre. |
 
@@ -474,8 +471,8 @@ Nome da aba, título, subtítulo, conta de depósito, agência, conta corrente e
   uma linha a partir da descrição do PL e avisa. Confira descrição, código, contas e
   valor contábil dessa linha.
 - Se um código do projeto de lei corresponder a mais de um bem (por exemplo, o mesmo
-  código na Prefeitura, na Educação e na Saúde), a associação automática é ignorada e
-  um aviso pede para atribuir o lote manualmente.
+  código na Prefeitura e na Saúde), a associação automática é ignorada e um aviso pede
+  para atribuir o lote manualmente.
 - Cada lote pertence a **um único grupo/aba**. Se um mesmo lote tiver bens de grupos
   diferentes, separe-o em dois lotes (por exemplo, `08` e `08-A`).
 - Os números de lote devem ser únicos, mesmo entre grupos diferentes.

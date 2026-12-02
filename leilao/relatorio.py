@@ -395,8 +395,6 @@ def _grupos_de(itens: list[ItemView]) -> list[str]:
 
 def _nome_grupos(itens: list[ItemView]) -> str:
     nomes = _grupos_de(itens)
-    if {norm(nome) for nome in nomes} == {"PREFEITURA", "EDUCACAO"}:
-        return "Prefeitura e Sec. da Educação"
     if len(nomes) == 1:
         return nomes[0]
     if len(nomes) == 2:
@@ -598,7 +596,9 @@ def _write_view_sheet(wb, spec: ViewSpec, usados: set[str]) -> None:
 
 
 @dataclass
-class ContaBloco:
+class ContaView:
+    nome: str
+    titulo: str
     descricao: str
     agencia: str
     conta_corrente: str
@@ -606,14 +606,7 @@ class ContaBloco:
     total: Decimal
 
 
-@dataclass
-class ContaView:
-    nome: str
-    titulo: str
-    blocos: list[ContaBloco]
-
-
-def _view_grupo(grupo: Group) -> ContaView:
+def _view_grupo(grupo: Group, total: Decimal) -> ContaView:
     cnpj = grupo.cnpj.strip()
     if cnpj == CNPJ_MUNICIPIO:
         nome = "Conta Município"
@@ -624,11 +617,9 @@ def _view_grupo(grupo: Group) -> ContaView:
     else:
         nome = f"Conta {grupo.nome}"
         titulo = f"{grupo.titulo}: CONTAS PARA DEPÓSITO"
-    return ContaView(nome=nome, titulo=titulo, blocos=[])
-
-
-def _bloco_grupo(grupo: Group, total: Decimal) -> ContaBloco:
-    return ContaBloco(
+    return ContaView(
+        nome=nome,
+        titulo=titulo,
         descricao=grupo.conta,
         agencia=grupo.agencia,
         conta_corrente=grupo.conta_corrente,
@@ -637,16 +628,10 @@ def _bloco_grupo(grupo: Group, total: Decimal) -> ContaBloco:
     )
 
 
-def _view_conta(conta: Conta) -> ContaView:
+def _view_conta(conta: Conta, total: Decimal) -> ContaView:
     return ContaView(
         nome=conta.nome,
         titulo=conta.titulo or f"{conta.nome}: CONTAS PARA DEPÓSITO",
-        blocos=[],
-    )
-
-
-def _bloco_conta(conta: Conta, total: Decimal) -> ContaBloco:
-    return ContaBloco(
         descricao=conta.descricao or f"Conta de depósito - {conta.nome}",
         agencia=conta.agencia,
         conta_corrente=conta.conta_corrente,
@@ -673,13 +658,29 @@ def _write_account_sheet(wb, view: ContaView, usados: set[str]) -> None:
     )
 
     row = 3
-    for bloco in view.blocos:
+    _merge(
+        ws,
+        row,
+        view.descricao,
+        FONTE_CONTA_NEGRITO,
+        fill=CINZA,
+        horizontal=None,
+        vertical=None,
+        wrap=False,
+        height=15,
+        end_col=4,
+    )
+    row += 1
+    for texto in (
+        f"Agência: {view.agencia}",
+        f"Conta Corrente: {view.conta_corrente}",
+        f"CNPJ: {view.cnpj}",
+    ):
         _merge(
             ws,
             row,
-            bloco.descricao,
-            FONTE_CONTA_NEGRITO,
-            fill=CINZA,
+            texto,
+            FONTE_CONTA,
             horizontal=None,
             vertical=None,
             wrap=False,
@@ -687,35 +688,17 @@ def _write_account_sheet(wb, view: ContaView, usados: set[str]) -> None:
             end_col=4,
         )
         row += 1
-        for texto in (
-            f"Agência: {bloco.agencia}",
-            f"Conta Corrente: {bloco.conta_corrente}",
-            f"CNPJ: {bloco.cnpj}",
-        ):
-            _merge(
-                ws,
-                row,
-                texto,
-                FONTE_CONTA,
-                horizontal=None,
-                vertical=None,
-                wrap=False,
-                height=15,
-                end_col=4,
-            )
-            row += 1
-        _merge(
-            ws,
-            row,
-            f"Valor total dos lotes: {format_brl(bloco.total)}",
-            FONTE_CONTA,
-            horizontal="right",
-            vertical=None,
-            wrap=False,
-            height=15,
-            end_col=4,
-        )
-        row += 2
+    _merge(
+        ws,
+        row,
+        f"Valor total dos lotes: {format_brl(view.total)}",
+        FONTE_CONTA,
+        horizontal="right",
+        vertical=None,
+        wrap=False,
+        height=15,
+        end_col=4,
+    )
 
     _setup_page(ws)
 
@@ -724,7 +707,6 @@ def _write_account_sheets(wb, data: ReportData, usados: set[str]) -> None:
     grupos = {norm(grupo.nome): grupo for grupo in data.grupos}
     contas = {conta.id: conta for conta in data.contas}
     views: "OrderedDict[tuple[str, object], ContaView]" = OrderedDict()
-    blocos: "dict[tuple[str, object], ContaBloco]" = {}
 
     for resultado in data.resultados:
         lote = resultado.lote
@@ -734,30 +716,17 @@ def _write_account_sheets(wb, data: ReportData, usados: set[str]) -> None:
                 raise ValueError(
                     f"O lote {lote.numero} aponta para uma conta inexistente."
                 )
-            chave_view = ("conta", conta.id)
-            chave_bloco = chave_view
-            if chave_view not in views:
-                views[chave_view] = _view_conta(conta)
-                bloco = _bloco_conta(conta, Decimal("0.00"))
-                views[chave_view].blocos.append(bloco)
-                blocos[chave_bloco] = bloco
+            chave = ("conta", conta.id)
+            if chave not in views:
+                views[chave] = _view_conta(conta, Decimal("0.00"))
         else:
             grupo = grupos.get(norm(lote.grupo))
             if grupo is None:
                 continue
-            entidade = grupo.cnpj.strip() or f"grupo:{norm(grupo.nome)}"
-            chave_view = ("grupo", entidade)
-            chave_bloco = (
-                "grupo",
-                grupo.id if grupo.id is not None else norm(grupo.nome),
-            )
-            if chave_view not in views:
-                views[chave_view] = _view_grupo(grupo)
-            if chave_bloco not in blocos:
-                bloco = _bloco_grupo(grupo, Decimal("0.00"))
-                views[chave_view].blocos.append(bloco)
-                blocos[chave_bloco] = bloco
-        blocos[chave_bloco].total += lote.valor
+            chave = ("grupo", grupo.id if grupo.id is not None else grupo.nome)
+            if chave not in views:
+                views[chave] = _view_grupo(grupo, Decimal("0.00"))
+        views[chave].total += lote.valor
 
     for view in views.values():
         _write_account_sheet(wb, view, usados)
