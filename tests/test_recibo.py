@@ -1,0 +1,148 @@
+import copy
+import tempfile
+import unittest
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+import pdfplumber
+
+from leilao.entrada import DEFAULT_GROUPS
+from leilao.models import Arrematante, Lot, ReportData
+from leilao.recibo import (
+    ReciboError,
+    descricao_do_bem,
+    exportar_recibo,
+    exportar_recibos_prontos,
+    gerar_recibo,
+    pendencias_recibo,
+)
+
+
+def _arrematante():
+    return Arrematante(
+        id=-1,
+        nome="MARIA DA SILVA",
+        documento="123.456.789-00",
+        endereco="Rua das Flores, 123, Centro, José Boiteux - SC",
+        contato="(47) 99999-9999 / maria@example.com",
+    )
+
+
+def _lote(numero="01", valor_informado=True, arrematante_id=-1):
+    return Lot(
+        numero=numero,
+        valor=Decimal("100.00"),
+        grupo="Prefeitura",
+        secao="Mobiliário em Geral",
+        descricao_pl=(
+            "01 Mobiliários em geral, contendo mesas, cadeiras, armários "
+            "e carteiras escolares"
+        ),
+        valor_informado=valor_informado,
+        arrematante_id=arrematante_id,
+    )
+
+
+def _data():
+    return ReportData(
+        grupos=[copy.deepcopy(DEFAULT_GROUPS["Prefeitura"])],
+        lotes=[_lote()],
+        arrematantes=[_arrematante()],
+        venda_realizada=True,
+    )
+
+
+def _texto_pdf(caminho: Path) -> str:
+    with pdfplumber.open(caminho) as pdf:
+        return "\n".join(page.extract_text() or "" for page in pdf.pages)
+
+
+class ReciboTests(unittest.TestCase):
+    def test_gera_pdf_com_os_dados_do_recibo(self):
+        data = _data()
+        with tempfile.TemporaryDirectory() as temp:
+            caminho = Path(temp) / "recibo.pdf"
+            gerar_recibo(
+                data,
+                "01",
+                caminho,
+                data_retirada=date(2026, 12, 2),
+            )
+            self.assertTrue(caminho.exists())
+            texto = _texto_pdf(caminho)
+            for esperado in (
+                "Recibo de Entrega",
+                "Data: 02/12/2026",
+                "Nome/Empresa: MARIA DA SILVA",
+                "CPF/CNPJ: 123.456.789-00",
+                "Endereço: Rua das Flores",
+                "Telefone/Email: (47) 99999-9999",
+                "Lote nº: 01",
+                "Descrição do Bem:",
+                "Mobiliários em geral",
+                "MARIA DA SILVA",
+            ):
+                self.assertIn(esperado, texto)
+
+    def test_exige_dados_do_arrematante(self):
+        data = _data()
+        data.arrematantes = []
+        mensagem = " ".join(pendencias_recibo(data, data.lotes[0]))
+        self.assertIn("arrematante não cadastrado", mensagem)
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaises(ReciboError) as ctx:
+                gerar_recibo(data, "01", Path(temp) / "recibo.pdf")
+            self.assertIn("arrematante não cadastrado", str(ctx.exception))
+
+    def test_exige_todos_os_campos_do_arrematante(self):
+        data = _data()
+        data.arrematantes[0].documento = ""
+        mensagem = " ".join(pendencias_recibo(data, data.lotes[0]))
+        self.assertIn("CPF/CNPJ não preenchido", mensagem)
+
+    def test_exige_venda_realizada_e_lote_vendido(self):
+        data = _data()
+        data.venda_realizada = False
+        self.assertIn(
+            "venda do leilão ainda não registrada",
+            " ".join(pendencias_recibo(data, data.lotes[0])),
+        )
+        data = _data()
+        data.lotes[0].valor_informado = False
+        self.assertIn(
+            "lote sem valor de venda registrado",
+            " ".join(pendencias_recibo(data, data.lotes[0])),
+        )
+
+    def test_um_recibo_por_lote_mesmo_com_o_mesmo_arrematante(self):
+        data = _data()
+        data.lotes.append(_lote(numero="02"))
+        with tempfile.TemporaryDirectory() as temp:
+            caminhos, pendentes = exportar_recibos_prontos(
+                data, temp, data_retirada=date(2026, 12, 2)
+            )
+            self.assertEqual(pendentes, [])
+            self.assertEqual(len(caminhos), 2)
+            textos = [_texto_pdf(caminho) for caminho in caminhos]
+            self.assertIn("Lote nº: 01", textos[0])
+            self.assertIn("Lote nº: 02", textos[1])
+            for texto in textos:
+                self.assertIn("MARIA DA SILVA", texto)
+
+    def test_exportar_recibo_nao_sobrescreve(self):
+        data = _data()
+        with tempfile.TemporaryDirectory() as temp:
+            primeiro = exportar_recibo(data, "01", temp)
+            segundo = exportar_recibo(data, "01", temp)
+            self.assertNotEqual(primeiro, segundo)
+            self.assertTrue(primeiro.exists())
+            self.assertTrue(segundo.exists())
+
+    def test_descricao_remove_numero_do_lote(self):
+        lote = _lote()
+        self.assertTrue(descricao_do_bem(lote).startswith("Mobiliários"))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .config import AGENCIA, MUNICIPIO
 from .entrada import ler_entrada, normalize_lot, write_entrada
-from .models import Asset, Conta, Group, Lot, ReportData, norm
+from .models import Arrematante, Asset, Conta, Group, Lot, ReportData, norm
 from .money import parse_money
 
 _NAO_ALTERAR = object()
@@ -160,6 +160,123 @@ def editar_lote(
             raise EdicaoError("Conta de depósito não encontrada.")
         lote.conta_id = conta_id
     return lote
+
+
+# ---------------------------------------------------------------------------
+# Arrematantes
+# ---------------------------------------------------------------------------
+
+
+def _novo_id_temporario(data: ReportData) -> int:
+    existentes = [
+        arrematante.id
+        for arrematante in data.arrematantes
+        if arrematante.id is not None
+    ]
+    return min(existentes + [0]) - 1
+
+
+def encontrar_arrematante(
+    data: ReportData, referencia: str
+) -> Arrematante:
+    texto = (referencia or "").strip()
+    if not texto:
+        raise EdicaoError("Informe o arrematante.")
+    if texto.lstrip("-").isdigit():
+        alvo_id = int(texto)
+        for arrematante in data.arrematantes:
+            if arrematante.id == alvo_id:
+                return arrematante
+        raise EdicaoError(f"Arrematante {texto} não encontrado.")
+    alvo = norm(texto)
+    encontrados = [
+        arrematante
+        for arrematante in data.arrematantes
+        if norm(arrematante.documento) == alvo or norm(arrematante.nome) == alvo
+    ]
+    if not encontrados:
+        raise EdicaoError(f"Arrematante '{referencia}' não encontrado.")
+    if len(encontrados) > 1:
+        raise EdicaoError(
+            f"Mais de um arrematante corresponde a '{referencia}'; "
+            "informe o ID."
+        )
+    return encontrados[0]
+
+
+def adicionar_arrematante(
+    data: ReportData,
+    *,
+    nome: str,
+    documento: str = "",
+    endereco: str = "",
+    contato: str = "",
+) -> Arrematante:
+    nome = nome.strip()
+    if not nome:
+        raise EdicaoError("Informe o nome ou a empresa do arrematante.")
+    arrematante = Arrematante(
+        id=_novo_id_temporario(data),
+        nome=nome,
+        documento=documento.strip(),
+        endereco=endereco.strip(),
+        contato=contato.strip(),
+        row=max((a.row for a in data.arrematantes), default=0) + 1,
+    )
+    data.arrematantes.append(arrematante)
+    return arrematante
+
+
+def editar_arrematante(
+    data: ReportData,
+    arrematante_id: int,
+    *,
+    nome: str | None = None,
+    documento: str | None = None,
+    endereco: str | None = None,
+    contato: str | None = None,
+) -> Arrematante:
+    arrematante = encontrar_arrematante(data, str(arrematante_id))
+    if nome is not None:
+        if not nome.strip():
+            raise EdicaoError("Informe o nome ou a empresa do arrematante.")
+        arrematante.nome = nome.strip()
+    if documento is not None:
+        arrematante.documento = documento.strip()
+    if endereco is not None:
+        arrematante.endereco = endereco.strip()
+    if contato is not None:
+        arrematante.contato = contato.strip()
+    return arrematante
+
+
+def atribuir_arrematante(
+    data: ReportData, lote_numero: str, arrematante_id: int | None
+) -> Lot:
+    lote = encontrar_lote(data, lote_numero)
+    if arrematante_id is not None:
+        encontrar_arrematante(data, str(arrematante_id))
+    lote.arrematante_id = arrematante_id
+    return lote
+
+
+def lotes_do_arrematante(
+    data: ReportData, arrematante_id: int
+) -> list[Lot]:
+    return [
+        lote for lote in data.lotes if lote.arrematante_id == arrematante_id
+    ]
+
+
+def remover_arrematante(
+    data: ReportData, arrematante_id: int
+) -> Arrematante:
+    arrematante = encontrar_arrematante(data, str(arrematante_id))
+    for lote in data.lotes:
+        if lote.arrematante_id == arrematante.id:
+            lote.arrematante_id = None
+    data.arrematantes.remove(arrematante)
+    return arrematante
 
 
 def mover_bens(

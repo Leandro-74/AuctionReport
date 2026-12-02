@@ -12,7 +12,7 @@ else
     exit 1
 fi
 
-if ! "$PYTHON" -c 'import openpyxl, pdfplumber, rich' >/dev/null 2>&1; then
+if ! "$PYTHON" -c 'import openpyxl, pdfplumber, reportlab, rich' >/dev/null 2>&1; then
     echo "Dependências não instaladas. Rode ./instalar.sh primeiro."
     exit 1
 fi

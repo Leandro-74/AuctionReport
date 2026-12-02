@@ -51,6 +51,7 @@ class Lot:
     row: int = 0
     id: int | None = None
     conta_id: int | None = None
+    arrematante_id: int | None = None
     valor_informado: bool = True
 
     @property
@@ -71,6 +72,18 @@ class Conta:
     agencia: str = ""
     conta_corrente: str = ""
     cnpj: str = ""
+    row: int = 0
+    id: int | None = None
+
+
+@dataclass
+class Arrematante:
+    """Dados do comprador de um lote, coletados após o leilão."""
+
+    nome: str = ""
+    documento: str = ""
+    endereco: str = ""
+    contato: str = ""
     row: int = 0
     id: int | None = None
 
@@ -146,6 +159,7 @@ class ReportData:
     resultados: list[LotResult] = field(default_factory=list)
     issues: list[Issue] = field(default_factory=list)
     contas: list[Conta] = field(default_factory=list)
+    arrematantes: list[Arrematante] = field(default_factory=list)
     venda_realizada: bool = True
 
     @property
@@ -155,3 +169,14 @@ class ReportData:
     @property
     def avisos(self) -> list[Issue]:
         return [i for i in self.issues if i.nivel == "aviso"]
+
+
+def arrematante_do_lote(
+    data: ReportData, lote: Lot
+) -> Arrematante | None:
+    if lote.arrematante_id is None:
+        return None
+    for arrematante in data.arrematantes:
+        if arrematante.id == lote.arrematante_id:
+            return arrematante
+    return None

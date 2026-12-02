@@ -10,6 +10,7 @@ from pathlib import Path
 from .atualizacao import planejar_atualizacao
 from .banco import (
     BANCO_NOME,
+    PASTA_EXPORTACOES,
     caminho_banco,
     carregar_leilao,
     copiar_documentos,
@@ -17,10 +18,18 @@ from .banco import (
     migrar_planilha,
     salvar_leilao,
 )
+from .edicao import (
+    EdicaoError,
+    adicionar_arrematante,
+    atribuir_arrematante,
+    editar_arrematante,
+    encontrar_lote,
+)
 from .entrada import importar_pdfs, ler_entrada, modelo_entrada, write_entrada
 from .exportacao import exportar
 from .models import Issue, ReportData, norm
 from .money import format_brl
+from .recibo import ReciboError, exportar_recibo, exportar_recibos_prontos
 from .relatorio import gerar_relatorio
 
 
@@ -308,6 +317,118 @@ def _cmd_exportar(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_arrematante(args: argparse.Namespace) -> int:
+    try:
+        data = _ler_leilao(args.banco)
+    except ValueError as exc:
+        print(f"ERRO: {exc}")
+        return 1
+    if not data.venda_realizada:
+        print(
+            "ERRO: a venda do leilão ainda não foi realizada. "
+            "Registre os valores de venda antes do cadastro."
+        )
+        return 1
+    try:
+        lote = encontrar_lote(data, args.lote)
+    except EdicaoError as exc:
+        print(f"ERRO: {exc}")
+        return 1
+    if not lote.valor_informado:
+        print(
+            f"ERRO: o lote {lote.numero} está sem valor de venda registrado."
+        )
+        return 1
+    if not args.nome.strip():
+        print("ERRO: informe o nome ou a empresa do arrematante.")
+        return 1
+
+    documento = args.documento.strip()
+    existente = next(
+        (
+            arrematante
+            for arrematante in data.arrematantes
+            if documento and arrematante.documento.strip() == documento
+        ),
+        None,
+    )
+    try:
+        if existente is not None:
+            arrematante = editar_arrematante(
+                data,
+                existente.id or 0,
+                nome=args.nome,
+                documento=args.documento,
+                endereco=args.endereco,
+                contato=args.contato,
+            )
+        else:
+            arrematante = adicionar_arrematante(
+                data,
+                nome=args.nome,
+                documento=args.documento,
+                endereco=args.endereco,
+                contato=args.contato,
+            )
+        atribuir_arrematante(data, lote.numero, arrematante.id)
+        banco = Path(args.banco).expanduser()
+        if banco.is_dir():
+            banco = banco / BANCO_NOME
+        salvar_leilao(banco, data)
+    except (EdicaoError, OSError, ValueError) as exc:
+        print(f"ERRO: {exc}")
+        return 1
+
+    print(
+        f"Arrematante '{arrematante.nome}' vinculado ao lote {lote.numero}."
+    )
+    return 0
+
+
+def _cmd_recibo(args: argparse.Namespace) -> int:
+    try:
+        data = _ler_leilao(args.banco)
+    except ValueError as exc:
+        print(f"ERRO: {exc}")
+        return 1
+    if not data.venda_realizada:
+        print(
+            "ERRO: a venda do leilão ainda não foi realizada. "
+            "Registre os valores de venda antes de emitir recibos."
+        )
+        return 1
+
+    banco = Path(args.banco).expanduser()
+    if banco.is_dir():
+        banco = banco / BANCO_NOME
+    pasta = (
+        Path(args.saida).expanduser()
+        if args.saida
+        else banco.parent / PASTA_EXPORTACOES
+    )
+    try:
+        if args.lote:
+            caminho = exportar_recibo(data, args.lote, pasta)
+            print(f"Recibo gerado: {caminho.resolve()}")
+            return 0
+        gerados, pendentes = exportar_recibos_prontos(data, pasta)
+    except (ReciboError, OSError) as exc:
+        print(f"ERRO: {exc}")
+        return 1
+
+    for caminho in gerados:
+        print(f"Recibo gerado: {caminho.resolve()}")
+    for lote, pendencias in pendentes:
+        print(
+            f"PENDENTE: lote {lote.numero}: " + "; ".join(pendencias)
+        )
+    if not gerados:
+        print("\nNenhum recibo foi gerado.")
+        return 1
+    print(f"\n{len(gerados)} recibo(s) gerado(s) em {pasta.resolve()}")
+    return 0
+
+
 def _cmd_gerar(args: argparse.Namespace) -> int:
     try:
         data = ler_entrada(args.entrada)
@@ -417,6 +538,28 @@ def main(argv: list[str] | None = None) -> int:
         help="incluir a aba extra de conferência (Resumo)",
     )
     p_exp.set_defaults(func=_cmd_exportar)
+
+    p_rec = sub.add_parser(
+        "recibo", help="gera recibos de entrega em PDF"
+    )
+    p_rec.add_argument("banco", nargs="?", default=BANCO_NOME)
+    p_rec.add_argument(
+        "--lote",
+        help="número do lote; sem esta opção gera todos os recibos prontos",
+    )
+    p_rec.add_argument("--saida", help="pasta de saída dos PDFs")
+    p_rec.set_defaults(func=_cmd_recibo)
+
+    p_arr = sub.add_parser(
+        "arrematante", help="cadastra o arrematante de um lote após a venda"
+    )
+    p_arr.add_argument("banco", nargs="?", default=BANCO_NOME)
+    p_arr.add_argument("--lote", required=True, help="número do lote")
+    p_arr.add_argument("--nome", required=True, help="nome ou empresa")
+    p_arr.add_argument("--documento", default="", help="CPF/CNPJ")
+    p_arr.add_argument("--endereco", default="", help="endereço")
+    p_arr.add_argument("--contato", default="", help="telefone/email")
+    p_arr.set_defaults(func=_cmd_arrematante)
 
     p_imp = sub.add_parser(
         "importar", help="(legado) lê os PDFs e cria a planilha de entrada"

@@ -21,20 +21,25 @@ from rich.text import Text
 from . import __version__
 from .edicao import (
     EdicaoError,
+    adicionar_arrematante,
     adicionar_bem,
     adicionar_conta,
     adicionar_grupo,
     adicionar_lote,
+    atribuir_arrematante,
     conta_do_lote,
+    editar_arrematante,
     editar_bem,
     editar_conta,
     editar_grupo,
     editar_lote,
+    encontrar_arrematante,
     encontrar_bem,
     encontrar_conta,
     encontrar_grupo,
     encontrar_lote,
     filtrar_bens,
+    lotes_do_arrematante,
     mover_bens,
     remover_bens,
     remover_conta,
@@ -56,8 +61,22 @@ from .banco import (
 )
 from .entrada import DEFAULT_GROUPS, importar_pdfs
 from .exportacao import exportar
-from .models import Asset, Issue, Lot, ReportData, norm
+from .models import (
+    Asset,
+    Issue,
+    Lot,
+    ReportData,
+    arrematante_do_lote,
+    norm,
+)
 from .money import format_brl, parse_money
+from .recibo import (
+    ReciboError,
+    descricao_do_bem,
+    exportar_recibo,
+    exportar_recibos_prontos,
+    pendencias_recibo,
+)
 
 console = Console()
 
@@ -454,6 +473,49 @@ def _tabela_lotes(data: ReportData) -> Table:
                 "-",
                 "[red]SEM BENS[/]",
             )
+    return tabela
+
+
+def _tabela_arrematantes(data: ReportData) -> Table:
+    tabela = Table(box=box.SIMPLE_HEAVY, header_style="bold cyan")
+    tabela.add_column("ID", justify="right", no_wrap=True)
+    tabela.add_column("Nome/Empresa", overflow="ellipsis", max_width=32)
+    tabela.add_column("CPF/CNPJ", overflow="ellipsis", max_width=20)
+    tabela.add_column("Lotes", justify="right", no_wrap=True)
+    tabela.add_column("Telefone/Email", overflow="ellipsis", max_width=28)
+    for arrematante in data.arrematantes:
+        lotes = lotes_do_arrematante(data, arrematante.id or 0)
+        tabela.add_row(
+            str(arrematante.id if arrematante.id is not None else "-"),
+            arrematante.nome or "-",
+            arrematante.documento or "-",
+            str(len(lotes)),
+            arrematante.contato or "-",
+        )
+    return tabela
+
+
+def _tabela_recibos(data: ReportData) -> Table:
+    tabela = Table(box=box.SIMPLE_HEAVY, header_style="bold cyan")
+    tabela.add_column("Lote", no_wrap=True)
+    tabela.add_column("Arrematante", overflow="ellipsis", max_width=28)
+    tabela.add_column("Descrição do bem", overflow="ellipsis", max_width=40)
+    tabela.add_column("Situação", overflow="ellipsis", max_width=42)
+    for lote in sorted(data.lotes, key=lambda l: l.numero_int):
+        arrematante = arrematante_do_lote(data, lote)
+        pendencias = pendencias_recibo(data, lote)
+        if not lote.valor_informado:
+            situacao = "[yellow]não vendido[/]"
+        elif not pendencias:
+            situacao = "[green]pronto[/]"
+        else:
+            situacao = "[yellow]" + "; ".join(pendencias) + "[/]"
+        tabela.add_row(
+            lote.numero,
+            arrematante.nome if arrematante is not None else "-",
+            descricao_do_bem(lote) or "-",
+            situacao,
+        )
     return tabela
 
 
@@ -1773,6 +1835,272 @@ def exportar_leilao(estado: Estado) -> None:
     _pause()
 
 
+def _pasta_saida_recibos(estado: Estado) -> Path:
+    padrao = estado.leilao / "exportacoes" if estado.leilao else Path.cwd()
+    destino = Prompt.ask("Pasta de saída", default=str(padrao)).strip()
+    return Path(destino or padrao).expanduser()
+
+
+def _selecionar_lote_recibo(data: ReportData) -> Lot:
+    numero = Prompt.ask("Número do lote", default="").strip()
+    lote = encontrar_lote(data, numero)
+    if not lote.valor_informado:
+        raise EdicaoError(
+            f"O lote {lote.numero} está sem valor de venda registrado. "
+            "Registre a venda do lote antes de emitir o recibo."
+        )
+    return lote
+
+
+def _cadastrar_arrematante(estado: Estado) -> None:
+    data = estado.data
+    assert data is not None
+    console.print(_tabela_recibos(data))
+    lote = _selecionar_lote_recibo(data)
+    if data.arrematantes:
+        console.print(_tabela_arrematantes(data))
+        escolha = Prompt.ask(
+            "ID do arrematante existente (Enter = cadastrar novo)",
+            default="",
+        ).strip()
+        if escolha:
+            arrematante = encontrar_arrematante(data, escolha)
+            atribuir_arrematante(
+                data, lote.numero, arrematante.id
+            )
+            if _salvar(estado):
+                _sucesso(
+                    f"Arrematante '{arrematante.nome}' vinculado ao "
+                    f"lote {lote.numero}."
+                )
+            _pause()
+            return
+    nome = Prompt.ask("Nome/Empresa", default="").strip()
+    documento = Prompt.ask("CPF/CNPJ", default="").strip()
+    endereco = Prompt.ask("Endereço", default="").strip()
+    contato = Prompt.ask("Telefone/Email", default="").strip()
+    arrematante = adicionar_arrematante(
+        data,
+        nome=nome,
+        documento=documento,
+        endereco=endereco,
+        contato=contato,
+    )
+    atribuir_arrematante(data, lote.numero, arrematante.id)
+    if _salvar(estado):
+        _sucesso(
+            f"Arrematante '{arrematante.nome}' cadastrado e vinculado ao "
+            f"lote {lote.numero}."
+        )
+    _pause()
+
+
+def _editar_cadastro_arrematante(estado: Estado) -> None:
+    data = estado.data
+    assert data is not None
+    if not data.arrematantes:
+        console.print("[yellow]Nenhum arrematante cadastrado.[/]")
+        _pause()
+        return
+    console.print(_tabela_arrematantes(data))
+    referencia = Prompt.ask("ID do arrematante", default="").strip()
+    arrematante = encontrar_arrematante(data, referencia)
+    lotes = lotes_do_arrematante(data, arrematante.id or 0)
+    console.print(
+        Panel(
+            f"[bold]{arrematante.nome}[/]\n"
+            f"CPF/CNPJ: {arrematante.documento or '-'}\n"
+            f"Endereço: {arrematante.endereco or '-'}\n"
+            f"Telefone/Email: {arrematante.contato or '-'}\n"
+            f"Lotes: {', '.join(lote.numero for lote in lotes) or '-'}",
+            border_style="blue",
+        )
+    )
+    if len(lotes) > 1:
+        console.print(
+            "[yellow]Este arrematante está vinculado a mais de um lote; "
+            "a alteração vale para todos eles.[/]"
+        )
+    editar_arrematante(
+        data,
+        arrematante.id or 0,
+        nome=Prompt.ask("Nome/Empresa (Enter mantém)", default=arrematante.nome),
+        documento=Prompt.ask(
+            "CPF/CNPJ (Enter mantém)", default=arrematante.documento
+        ),
+        endereco=Prompt.ask(
+            "Endereço (Enter mantém)", default=arrematante.endereco
+        ),
+        contato=Prompt.ask(
+            "Telefone/Email (Enter mantém)", default=arrematante.contato
+        ),
+    )
+    if _salvar(estado):
+        _sucesso("Dados do arrematante atualizados.")
+    _pause()
+
+
+def _remover_vinculo_arrematante(estado: Estado) -> None:
+    data = estado.data
+    assert data is not None
+    console.print(_tabela_recibos(data))
+    lote = _selecionar_lote_recibo(data)
+    arrematante = arrematante_do_lote(data, lote)
+    if arrematante is None:
+        console.print("[yellow]Este lote não tem arrematante vinculado.[/]")
+        _pause()
+        return
+    if not _confirm(
+        f"Remover o vínculo do arrematante '{arrematante.nome}' "
+        f"com o lote {lote.numero}?",
+        default=False,
+    ):
+        console.print("[dim]Cancelado.[/]")
+        _pause()
+        return
+    atribuir_arrematante(data, lote.numero, None)
+    if _salvar(estado):
+        _sucesso(f"Vínculo do lote {lote.numero} removido.")
+    _pause()
+
+
+def _exportar_recibo_lote(estado: Estado) -> None:
+    data = estado.data
+    assert data is not None
+    console.print(_tabela_recibos(data))
+    lote = _selecionar_lote_recibo(data)
+    pendencias = pendencias_recibo(data, lote)
+    if pendencias:
+        _erro(
+            f"Não é possível emitir o recibo do lote {lote.numero}: "
+            + "; ".join(pendencias)
+            + "."
+        )
+        _pause()
+        return
+    pasta = _pasta_saida_recibos(estado)
+    with console.status("[cyan]Gerando o recibo...[/]"):
+        caminho = exportar_recibo(data, lote.numero, pasta)
+    estado.ultima_exportacao = caminho
+    _sucesso(f"Recibo do lote {lote.numero} gerado:\n{caminho}")
+    if _confirm("Abrir o recibo agora?", default=True):
+        _open_file(caminho)
+    _pause()
+
+
+def _exportar_recibos_prontos(estado: Estado) -> None:
+    data = estado.data
+    assert data is not None
+    prontos = [
+        lote
+        for lote in sorted(data.lotes, key=lambda l: l.numero_int)
+        if not pendencias_recibo(data, lote)
+    ]
+    if not prontos:
+        _erro(
+            "Nenhum lote está pronto. Cadastre o arrematante e confira os "
+            "dados do lote antes de exportar."
+        )
+        _pause()
+        return
+    if not _confirm(
+        f"Gerar {len(prontos)} recibo(s), um PDF separado por lote?",
+        default=True,
+    ):
+        console.print("[dim]Cancelado.[/]")
+        _pause()
+        return
+    pasta = _pasta_saida_recibos(estado)
+    with console.status("[cyan]Gerando os recibos...[/]"):
+        gerados, pendentes = exportar_recibos_prontos(
+            data, pasta
+        )
+    if gerados:
+        estado.ultima_exportacao = gerados[0]
+        _sucesso(
+            f"{len(gerados)} recibo(s) gerado(s) em:\n{pasta}"
+        )
+    if pendentes:
+        linhas = "\n".join(
+            f"• Lote {lote.numero}: {'; '.join(pendencias)}"
+            for lote, pendencias in pendentes
+        )
+        console.print(
+            Panel(
+                linhas,
+                title="[bold yellow]Lotes sem recibo[/]",
+                border_style="yellow",
+            )
+        )
+    if _confirm("Abrir a pasta dos recibos agora?", default=True):
+        _open_file(pasta)
+    _pause()
+
+
+def recibos_entrega(estado: Estado) -> None:
+    console.clear()
+    _banner()
+    if not _ensure_data(estado):
+        _pause()
+        return
+    assert estado.data is not None
+    if not estado.data.venda_realizada:
+        _erro(
+            "A venda do leilão ainda não foi realizada. "
+            "Registre os valores de venda na edição antes de cadastrar "
+            "arrematantes ou emitir recibos."
+        )
+        _pause()
+        return
+    while True:
+        data = estado.data
+        assert data is not None
+        console.clear()
+        _banner()
+        console.print(
+            Panel(
+                "Cadastre os dados do arrematante depois da venda e gere um "
+                "recibo por lote. A data do recibo é a data da exportação.",
+                title="Recibos de entrega",
+                border_style="blue",
+            )
+        )
+        console.print(_tabela_recibos(data))
+        opcao = _menu(
+            "Recibos de entrega",
+            [
+                ("1", "Cadastrar arrematante", "Vincular os dados a um lote"),
+                ("2", "Editar arrematante", "Corrigir os dados cadastrados"),
+                ("3", "Exportar recibo de um lote", "Gerar um PDF"),
+                ("4", "Exportar recibos prontos", "Um PDF separado por lote"),
+                ("5", "Remover vínculo do lote", "Desvincular o arrematante"),
+                ("0", "Voltar", ""),
+            ],
+        )
+        try:
+            if opcao == "1":
+                _cadastrar_arrematante(estado)
+            elif opcao == "2":
+                _editar_cadastro_arrematante(estado)
+            elif opcao == "3":
+                _exportar_recibo_lote(estado)
+            elif opcao == "4":
+                _exportar_recibos_prontos(estado)
+            elif opcao == "5":
+                _remover_vinculo_arrematante(estado)
+            elif opcao == "0":
+                return
+            else:
+                _erro("Opção inválida.")
+                _pause()
+        except (EdicaoError, ReciboError) as exc:
+            _erro(str(exc))
+            _pause()
+        except Exception as exc:
+            _erro(f"Erro inesperado: {exc}")
+            _pause()
+
+
 def conferir(estado: Estado) -> None:
     console.clear()
     _banner()
@@ -1843,11 +2171,12 @@ def main_tui() -> int:
                 ("3", "Editar leilão", "Editar bens, lotes, valores e descrições"),
                 ("4", "Atualizar com PDFs", "Comparar PDFs novos com o banco atual"),
                 ("5", "Exportar", "Gerar o XLSX para revisão"),
-                ("6", "Conferir", "Validar somas e avisos"),
-                ("7", "Grupos e contas", "Grupos, contas de depósito e padrões do .env"),
-                ("8", "Migrar planilha antiga", "Converter um .xlsx antigo em banco"),
-                ("9", "Novo leilão vazio", "Criar um leilão em branco"),
-                ("10", "Configuração padrão", "Editar a configuração do usuário"),
+                ("6", "Recibos de entrega", "Cadastrar arrematantes e gerar PDFs após a venda"),
+                ("7", "Conferir", "Validar somas e avisos"),
+                ("8", "Grupos e contas", "Grupos, contas de depósito e padrões do .env"),
+                ("9", "Migrar planilha antiga", "Converter um .xlsx antigo em banco"),
+                ("10", "Novo leilão vazio", "Criar um leilão em branco"),
+                ("11", "Configuração padrão", "Editar a configuração do usuário"),
                 ("0", "Sair", ""),
             ],
         )
@@ -1873,17 +2202,19 @@ def main_tui() -> int:
             elif opcao == "5":
                 exportar_leilao(estado)
             elif opcao == "6":
-                conferir(estado)
+                recibos_entrega(estado)
             elif opcao == "7":
+                conferir(estado)
+            elif opcao == "8":
                 if _ensure_data(estado):
                     _grupos(estado)
                 else:
                     _pause()
-            elif opcao == "8":
-                migrar_leilao(estado)
             elif opcao == "9":
-                novo_leilao_vazio(estado)
+                migrar_leilao(estado)
             elif opcao == "10":
+                novo_leilao_vazio(estado)
+            elif opcao == "11":
                 _configuracao()
             elif opcao == "0":
                 console.print("[dim]Até mais.[/]")

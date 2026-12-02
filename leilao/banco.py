@@ -12,13 +12,13 @@ from decimal import Decimal
 from pathlib import Path
 
 from .entrada import build_results, normalize_lot, normalize_source
-from .models import Asset, Conta, Group, Lot, ReportData, norm
+from .models import Arrematante, Asset, Conta, Group, Lot, ReportData, norm
 from .money import parse_money
 
 BANCO_NOME = "leilao.db"
 PASTA_DOCUMENTOS = "documentos"
 PASTA_EXPORTACOES = "exportacoes"
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -54,11 +54,20 @@ CREATE TABLE IF NOT EXISTS contas (
     ordem INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS arrematantes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nome TEXT NOT NULL DEFAULT '',
+    documento TEXT NOT NULL DEFAULT '',
+    endereco TEXT NOT NULL DEFAULT '',
+    contato TEXT NOT NULL DEFAULT ''
+);
+
 CREATE TABLE IF NOT EXISTS lotes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     numero TEXT NOT NULL UNIQUE,
     grupo_id INTEGER NOT NULL REFERENCES grupos(id) ON DELETE RESTRICT,
     conta_id INTEGER REFERENCES contas(id) ON DELETE RESTRICT,
+    arrematante_id INTEGER REFERENCES arrematantes(id) ON DELETE SET NULL,
     valor_venda TEXT NOT NULL,
     secao TEXT NOT NULL DEFAULT 'Bens em Geral',
     valor_avaliado TEXT,
@@ -157,6 +166,11 @@ def _migrar_schema(conn: sqlite3.Connection) -> None:
             "ALTER TABLE lotes ADD COLUMN conta_id INTEGER "
             "REFERENCES contas(id) ON DELETE RESTRICT"
         )
+    if "arrematante_id" not in colunas_lotes:
+        conn.execute(
+            "ALTER TABLE lotes ADD COLUMN arrematante_id INTEGER "
+            "REFERENCES arrematantes(id) ON DELETE SET NULL"
+        )
     colunas_meta = {
         row["name"] for row in conn.execute("PRAGMA table_info(meta)")
     }
@@ -187,6 +201,7 @@ def _verificar_schema(conn: sqlite3.Connection) -> None:
         or "lotes" not in tabelas
         or "grupos" not in tabelas
         or "contas" not in tabelas
+        or "arrematantes" not in tabelas
     ):
         raise ValueError(
             "O arquivo não é um banco de leilão válido. "
@@ -255,6 +270,17 @@ def _validar(data: ReportData) -> None:
         if conta.id is not None:
             contas.add(conta.id)
 
+    ids_arrematantes: set[int] = set()
+    for arrematante in data.arrematantes:
+        if not _texto(arrematante.nome):
+            raise ValueError("Há um arrematante sem nome.")
+        if arrematante.id is not None:
+            if arrematante.id in ids_arrematantes:
+                raise ValueError(
+                    f"Arrematante duplicado: {arrematante.nome}."
+                )
+            ids_arrematantes.add(arrematante.id)
+
     lotes: dict[str, str] = {}
     for lote in data.lotes:
         numero = normalize_lot(lote.numero)
@@ -271,6 +297,13 @@ def _validar(data: ReportData) -> None:
         if lote.conta_id is not None and lote.conta_id not in contas:
             raise ValueError(
                 f"O lote {numero} aponta para uma conta que não existe."
+            )
+        if (
+            lote.arrematante_id is not None
+            and lote.arrematante_id not in ids_arrematantes
+        ):
+            raise ValueError(
+                f"O lote {numero} aponta para um arrematante que não existe."
             )
 
     codigos: dict[tuple[str, str], str] = {}
@@ -393,6 +426,42 @@ def _salvar_grupos(conn: sqlite3.Connection, data: ReportData) -> dict[str, int]
     return ids
 
 
+def _salvar_arrematantes(
+    conn: sqlite3.Connection, data: ReportData
+) -> dict[int, int]:
+    """Persist bidders and map temporary negative ids to database ids."""
+    mapa: dict[int, int] = {}
+    for ordem, arrematante in enumerate(data.arrematantes):
+        id_anterior = arrematante.id
+        valores = (
+            _texto(arrematante.nome),
+            _texto(arrematante.documento),
+            _texto(arrematante.endereco),
+            _texto(arrematante.contato),
+        )
+        if arrematante.id is not None and arrematante.id > 0:
+            if not _existe(conn, "arrematantes", arrematante.id):
+                raise ValueError(
+                    f"O arrematante '{arrematante.nome}' não existe mais no banco."
+                )
+            conn.execute(
+                "UPDATE arrematantes SET nome = ?, documento = ?, "
+                "endereco = ?, contato = ? WHERE id = ?",
+                (*valores, arrematante.id),
+            )
+        else:
+            cursor = conn.execute(
+                "INSERT INTO arrematantes (nome, documento, endereco, contato) "
+                "VALUES (?, ?, ?, ?)",
+                valores,
+            )
+            arrematante.id = int(cursor.lastrowid)
+        if id_anterior is not None and id_anterior != arrematante.id:
+            mapa[id_anterior] = arrematante.id
+        arrematante.row = ordem
+    return mapa
+
+
 def _salvar_lotes(
     conn: sqlite3.Connection, data: ReportData, ids_grupos: dict[str, int]
 ) -> dict[str, int]:
@@ -410,6 +479,7 @@ def _salvar_lotes(
             numero,
             grupo_id,
             lote.conta_id,
+            lote.arrematante_id,
             _decimal_texto(lote.valor) if lote.valor_informado else "",
             _texto(lote.secao) or "Bens em Geral",
             _decimal_texto(lote.valor_avaliado),
@@ -423,15 +493,17 @@ def _salvar_lotes(
                 raise ValueError(f"O lote {numero} não existe mais no banco.")
             conn.execute(
                 "UPDATE lotes SET numero = ?, grupo_id = ?, conta_id = ?, "
-                "valor_venda = ?, secao = ?, valor_avaliado = ?, "
-                "descricao_pl = ?, observacao = ? WHERE id = ?",
+                "arrematante_id = ?, valor_venda = ?, secao = ?, "
+                "valor_avaliado = ?, descricao_pl = ?, observacao = ? "
+                "WHERE id = ?",
                 (*valores, lote.id),
             )
         else:
             cursor = conn.execute(
-                "INSERT INTO lotes (numero, grupo_id, conta_id, valor_venda, "
-                "secao, valor_avaliado, descricao_pl, observacao) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO lotes (numero, grupo_id, conta_id, "
+                "arrematante_id, valor_venda, secao, valor_avaliado, "
+                "descricao_pl, observacao) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 valores,
             )
             lote.id = int(cursor.lastrowid)
@@ -510,6 +582,12 @@ def salvar_leilao(path: str | Path, data: ReportData) -> ReportData:
         with conn:
             _salvar_contas(conn, data)
             ids_grupos = _salvar_grupos(conn, data)
+            mapa_arrematantes = _salvar_arrematantes(conn, data)
+            for lote in data.lotes:
+                if lote.arrematante_id in mapa_arrematantes:
+                    lote.arrematante_id = mapa_arrematantes[
+                        lote.arrematante_id
+                    ]
             ids_lotes = _salvar_lotes(conn, data, ids_grupos)
             _salvar_bens(conn, data, ids_lotes)
 
@@ -524,6 +602,15 @@ def salvar_leilao(path: str | Path, data: ReportData) -> ReportData:
             )
             _apagar_ausentes(
                 conn, "grupos", [grupo.id for grupo in data.grupos if grupo.id is not None]
+            )
+            _apagar_ausentes(
+                conn,
+                "arrematantes",
+                [
+                    arrematante.id
+                    for arrematante in data.arrematantes
+                    if arrematante.id is not None
+                ],
             )
             conn.execute(
                 "UPDATE meta SET atualizado_em = ?, venda_realizada = ? "
@@ -573,6 +660,23 @@ def _carregar_grupos(conn: sqlite3.Connection) -> list[Group]:
     return grupos
 
 
+def _carregar_arrematantes(conn: sqlite3.Connection) -> list[Arrematante]:
+    arrematantes: list[Arrematante] = []
+    for row in conn.execute(
+        "SELECT * FROM arrematantes ORDER BY id"
+    ).fetchall():
+        arrematantes.append(
+            Arrematante(
+                id=int(row["id"]),
+                nome=row["nome"],
+                documento=row["documento"],
+                endereco=row["endereco"],
+                contato=row["contato"],
+            )
+        )
+    return arrematantes
+
+
 def _carregar_lotes(conn: sqlite3.Connection) -> list[Lot]:
     lotes: list[Lot] = []
     rows = conn.execute(
@@ -609,6 +713,7 @@ def _carregar_lotes(conn: sqlite3.Connection) -> list[Lot]:
                 observacao=row["observacao"],
                 row=int(row["id"]),
                 conta_id=row["conta_id"],
+                arrematante_id=row["arrematante_id"],
                 valor_informado=valor_informado,
             )
         )
@@ -663,6 +768,7 @@ def carregar_leilao(path: str | Path) -> ReportData:
         data = ReportData(
             grupos=_carregar_grupos(conn),
             contas=_carregar_contas(conn),
+            arrematantes=_carregar_arrematantes(conn),
             lotes=_carregar_lotes(conn),
             venda_realizada=bool(meta["venda_realizada"]) if meta else True,
         )

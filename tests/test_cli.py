@@ -152,6 +152,49 @@ class CliTests(unittest.TestCase):
         self.assertIn("MESA NOVA", [bem.descricao for bem in data.bens])
         self.assertIn("CADEIRA NOVA", [bem.descricao for bem in data.bens])
 
+    def test_arrematante_e_recibo(self):
+        entrada = self.raiz / "entrada.xlsx"
+        leilao = self.raiz / "2025-2"
+        saida = self.raiz / "recibos"
+        write_entrada(entrada, _grupos(), _lotes(), _bens())
+        self._rodar("migrar", str(entrada), "--pasta", str(leilao))
+
+        codigo, saida_cmd = self._rodar(
+            "arrematante",
+            str(leilao),
+            "--lote",
+            "01",
+            "--nome",
+            "MARIA DA SILVA",
+            "--documento",
+            "123.456.789-00",
+            "--endereco",
+            "Rua das Flores, 123",
+            "--contato",
+            "(47) 99999-9999",
+        )
+        self.assertEqual(codigo, 0, saida_cmd)
+        self.assertIn("vinculado ao lote 01", saida_cmd)
+
+        codigo, saida_cmd = self._rodar(
+            "recibo", str(leilao), "--lote", "01", "--saida", str(saida)
+        )
+        self.assertEqual(codigo, 0, saida_cmd)
+        self.assertIn("Recibo gerado", saida_cmd)
+        self.assertEqual(len(list(saida.glob("recibo_lote_01_*.pdf"))), 1)
+
+    def test_recibo_sem_arrematante_falha(self):
+        entrada = self.raiz / "entrada.xlsx"
+        leilao = self.raiz / "2025-2"
+        write_entrada(entrada, _grupos(), _lotes(), _bens())
+        self._rodar("migrar", str(entrada), "--pasta", str(leilao))
+
+        codigo, saida = self._rodar(
+            "recibo", str(leilao), "--lote", "01"
+        )
+        self.assertEqual(codigo, 1)
+        self.assertIn("arrematante não cadastrado", saida)
+
     def test_novo_continua_quando_documentos_falham(self):
         prefeitura = self.raiz / "prefeitura.pdf"
         prefeitura.write_bytes(b"%PDF")

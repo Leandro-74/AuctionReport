@@ -17,17 +17,27 @@ from leilao.banco import (
     salvar_leilao,
 )
 from leilao.edicao import (
+    adicionar_arrematante,
     adicionar_conta,
+    atribuir_arrematante,
+    editar_arrematante,
     editar_grupo,
     editar_lote,
     encontrar_conta,
     mover_bens,
+    remover_arrematante,
     remover_bens,
     remover_conta,
     remover_lote,
 )
 from leilao.entrada import DEFAULT_GROUPS, write_entrada
-from leilao.models import Asset, Conta, Lot, ReportData
+from leilao.models import (
+    Asset,
+    Conta,
+    Lot,
+    ReportData,
+    arrematante_do_lote,
+)
 
 
 def _grupos():
@@ -167,6 +177,70 @@ class BancoTests(unittest.TestCase):
         remover_conta(recarregado, "Conta Compartilhada")
         recarregado = salvar_leilao(self.db, recarregado)
         self.assertEqual(recarregado.contas, [])
+
+    def test_arrematante_por_lote_roundtrip(self):
+        data = carregar_leilao(self.db)
+        arrematante = adicionar_arrematante(
+            data,
+            nome="MARIA DA SILVA",
+            documento="123.456.789-00",
+            endereco="Rua das Flores, 123",
+            contato="(47) 99999-9999",
+        )
+        self.assertLess(arrematante.id, 0)
+        atribuir_arrematante(data, "01", arrematante.id)
+
+        data = salvar_leilao(self.db, data)
+        lote = next(lote for lote in data.lotes if lote.numero == "01")
+        salvo = arrematante_do_lote(data, lote)
+        self.assertIsNotNone(salvo)
+        self.assertGreater(salvo.id, 0)
+        self.assertEqual(salvo.nome, "MARIA DA SILVA")
+        self.assertEqual(salvo.documento, "123.456.789-00")
+
+        recarregado = carregar_leilao(self.db)
+        lote = next(lote for lote in recarregado.lotes if lote.numero == "01")
+        salvo = arrematante_do_lote(recarregado, lote)
+        self.assertIsNotNone(salvo)
+        self.assertEqual(salvo.endereco, "Rua das Flores, 123")
+
+        editar_arrematante(
+            recarregado, salvo.id, contato="maria@example.com"
+        )
+        recarregado = salvar_leilao(self.db, recarregado)
+        lote = next(lote for lote in recarregado.lotes if lote.numero == "01")
+        self.assertEqual(
+            arrematante_do_lote(recarregado, lote).contato,
+            "maria@example.com",
+        )
+
+        remover_arrematante(recarregado, salvo.id)
+        recarregado = salvar_leilao(self.db, recarregado)
+        self.assertEqual(recarregado.arrematantes, [])
+        self.assertTrue(
+            all(
+                lote.arrematante_id is None for lote in recarregado.lotes
+            )
+        )
+
+    def test_migra_banco_da_versao_3(self):
+        import sqlite3
+
+        conn = sqlite3.connect(self.db)
+        conn.execute("ALTER TABLE lotes DROP COLUMN arrematante_id")
+        conn.execute("DROP TABLE arrematantes")
+        conn.execute("PRAGMA user_version = 3")
+        conn.commit()
+        conn.close()
+
+        recarregado = carregar_leilao(self.db)
+        self.assertEqual(recarregado.arrematantes, [])
+        self.assertTrue(
+            all(
+                lote.arrematante_id is None for lote in recarregado.lotes
+            )
+        )
+        self.assertFalse(recarregado.erros, [str(e) for e in recarregado.erros])
 
     def test_migra_banco_da_versao_1(self):
         import sqlite3

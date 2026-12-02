@@ -19,9 +19,11 @@ python -m PyInstaller ^
     --console ^
     --name AuctionReport ^
     --icon assets\logo.ico ^
+    --add-data "assets\recibo;assets\recibo" ^
     --collect-all pdfplumber ^
     --collect-all pdfminer ^
     --collect-all pypdfium2 ^
+    --collect-all reportlab ^
     --collect-all rich ^
     main.py
 
