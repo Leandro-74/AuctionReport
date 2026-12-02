@@ -14,8 +14,8 @@
 
 AuctionReport is a local Python tool that prepares the asset reports for public
 auctions of a Brazilian municipality. It reads the PDF reports exported by the BIRT
-system (Prefeitura and Saúde), reads the bill of law that defines the lots, and
-stores the auction in a SQLite database.
+system (Prefeitura, Saúde and, when available, Educação), reads the bill of law that
+defines the lots, and stores the auction in a SQLite database.
 
 Each auction lives in its own folder, with the source PDFs and the generated files.
 Data is edited in a terminal UI (TUI). The final XLSX is generated on demand. Open it
@@ -23,8 +23,8 @@ to review, then export to PDF manually if needed.
 
 ## Features
 
-- Read the current **Consulta de Bem** PDFs from Prefeitura and Saúde, including
-  debit and credit accounts.
+- Read the current **Consulta de Bem** PDFs from Prefeitura, Saúde and, when
+  available, Educação, including debit and credit accounts.
 - Read the **bill of law** and identify lots, asset codes and appraised values.
 - Create a **folder and SQLite database** for each auction.
 - Copy the source PDFs into the auction folder.
@@ -120,11 +120,13 @@ The fields are:
 | `municipio` | Municipality name used in report titles |
 | `titulo_saude` | Health fund title |
 | `subtitulo_prefeitura` | Prefeitura subtitle |
+| `subtitulo_educacao` | Educação subtitle |
 | `subtitulo_saude` | Saúde subtitle |
 | `agencia` | Default bank branch |
 | `cnpj_municipio` | Municipality CNPJ |
 | `cnpj_saude` | Health fund CNPJ |
 | `conta_prefeitura` | Prefeitura checking account |
+| `conta_educacao` | Educação checking account |
 | `conta_saude` | Saúde checking account |
 
 These values are only defaults. Each auction stores its own groups and deposit
@@ -266,9 +268,9 @@ every asset by accident.
 ### Same code in different origins
 
 Each asset code identifies one asset inside its origin. The same code can exist in
-Prefeitura and in Saúde, for example code `3500`. When a code appears in more than
-one origin, the TUI asks for the origin when editing and offers an origin filter when
-moving or removing assets.
+Prefeitura, Educação and Saúde, for example code `3500`. When a code appears in more
+than one origin, the TUI asks for the origin when editing and offers an origin filter
+when moving or removing assets.
 
 ### Edit lot
 
@@ -352,7 +354,8 @@ The template layout is reproduced with:
 Auxiliary sheets are created automatically from the data:
 
 - `Relatório Todos os Veículos` — all vehicles;
-- `Relatório Veículos` — municipal vehicles (when there are also Saúde vehicles);
+- `Relatório Veículos` — Prefeitura/Educação vehicles (when there are also Saúde
+  vehicles);
 - `Relatório Veículos Hospital` — Saúde vehicles (when there are also municipal
   vehicles);
 - `Relatório Mobiliário em Geral` — municipal furniture;
@@ -369,7 +372,7 @@ The TUI is the recommended flow, but the commands remain available for automatio
 On Windows:
 
 ```powershell
-python -m leilao novo --prefeitura "Report_prefeitura.pdf" --saude "Report_saúde.pdf" --pl "Projeto de Lei.pdf" --pasta leiloes/2026-2
+python -m leilao novo --prefeitura "Report_prefeitura.pdf" --educacao "Report_educação.pdf" --saude "Report_saúde.pdf" --pl "Projeto de Lei.pdf" --pasta leiloes/2026-2
 
 python -m leilao conferir leiloes/2026-2/leilao.db
 
@@ -412,7 +415,7 @@ Rules enforced by the database and validation:
 - group names are unique inside the auction;
 - account names are unique inside the auction;
 - asset codes are unique inside each origin;
-- the same asset code may exist in Prefeitura and Saúde;
+- the same asset code may exist in Prefeitura, Educação and Saúde;
 - every lot must reference an existing group;
 - a lot may reference an account, and the same account may be used by several lots;
 - every asset must reference an existing lot or have no lot.
@@ -441,7 +444,7 @@ The legacy workbook has these sheets:
 | Conta Crédito / Conta Débito | Accounting accounts. They may be empty. |
 | Descrição | Description used in the report. |
 | Valor Contábil | Value from the system, used only as reference. |
-| Origem | Prefeitura or Saúde. |
+| Origem | Prefeitura, Educação or Saúde. |
 | Categoria | Veículos, Mobiliário, Informática, Hospitalar or Outros. |
 | Observação | Free text. |
 
@@ -473,8 +476,8 @@ Sheet name, title, subtitle, deposit account, branch, checking account and CNPJ.
   the bill description and shows a warning. Review the description, code, accounts
   and book value of that row.
 - If a bill of law code matches more than one asset (for example, the same code in
-  Prefeitura and Saúde), the automatic lot assignment is skipped and a warning asks
-  for manual assignment.
+  Prefeitura, Educação and Saúde), the automatic lot assignment is skipped and a
+  warning asks for manual assignment.
 - Each lot belongs to a **single group/sheet**. If the same lot has assets from
   different groups, split it into two lots (for example, `08` and `08-A`).
 - Lot numbers must be unique, even across different groups.
