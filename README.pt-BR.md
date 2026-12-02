@@ -47,6 +47,8 @@ necessário. Abra-o para revisar e exporte para PDF manualmente se precisar.
 - Exporta o relatório final em **XLSX**.
 - Migra uma planilha de entrada antiga (`.xlsx`) para o novo formato de banco.
 - Opcionalmente gera uma aba extra `Resumo` para conferência lote a lote.
+- Cadastra os dados do arrematante após a venda e emite **um recibo de entrega em PDF
+  por lote**, usando a data da exportação como data de retirada.
 
 ## Requisitos
 
@@ -159,11 +161,12 @@ A TUI abre com o menu principal:
 3. **Editar leilão** — edita bens, lotes, valores e descrições.
 4. **Atualizar com PDFs** — compara PDFs novos com o leilão atual.
 5. **Exportar** — gera o relatório em XLSX.
-6. **Conferir** — mostra os totais e os avisos sem gerar arquivos.
-7. **Grupos e contas** — edita grupos e contas de depósito compartilhadas.
-8. **Migrar planilha antiga** — converte uma planilha de entrada antiga em banco.
-9. **Novo leilão vazio** — cria um leilão em branco com os grupos padrão.
-10. **Configuração padrão** — edita a configuração do usuário.
+6. **Recibos de entrega** — cadastra arrematantes após a venda e emite os PDFs.
+7. **Conferir** — mostra os totais e os avisos sem gerar arquivos.
+8. **Grupos e contas** — edita grupos e contas de depósito compartilhadas.
+9. **Migrar planilha antiga** — converte uma planilha de entrada antiga em banco.
+10. **Novo leilão vazio** — cria um leilão em branco com os grupos padrão.
+11. **Configuração padrão** — edita a configuração do usuário.
 
 Depois de abrir um leilão, o painel de edição mostra:
 
@@ -191,11 +194,12 @@ leiloes/
       projeto_de_lei.pdf
     exportacoes/
       2026-11-25_1430_relatorio.xlsx
+      recibo_lote_14_2026-12-02_143000.pdf
 ```
 
 - `leilao.db` é a fonte da verdade.
 - `documentos/` guarda os PDFs de origem.
-- `exportacoes/` recebe os arquivos XLSX gerados.
+- `exportacoes/` recebe os arquivos XLSX e os recibos de entrega gerados.
 
 Para fazer backup de um leilão, copie a pasta inteira. Para arquivar, mova a pasta.
 Não é preciso servidor: o SQLite é um único arquivo e já vem com o Python.
@@ -360,6 +364,39 @@ As abas auxiliares são criadas automaticamente conforme os dados:
 
 A aba `Resumo` é opcional e pode ser incluída na exportação.
 
+## Recibos de entrega
+
+Depois de marcar o leilão como realizado, a opção **Recibos de entrega** do menu
+principal cadastra o arrematante e gera o recibo de entrega em PDF.
+
+- Os dados do arrematante são coletados apenas após a venda: nome/empresa, CPF/CNPJ,
+  endereço e telefone/email.
+- O mesmo arrematante pode ser vinculado a vários lotes, mas cada lote recebe o seu
+  próprio recibo.
+- Para emitir um recibo, o lote precisa ter valor de venda e descrição, e o
+  arrematante precisa ter os quatro campos preenchidos. Os campos pendentes são
+  listados antes da exportação.
+- A data de retirada impressa no recibo é a data em que o PDF é exportado.
+- Os recibos são salvos como `recibo_lote_XX_AAAA-MM-DD_HHMMSS.pdf` em `exportacoes/`.
+- O layout segue o modelo de recibo do município, com cabeçalho, marca d'água,
+  rodapé e linha para assinatura.
+
+O menu de recibos também permite editar os dados de um arrematante e desvincular um
+arrematante de um lote. Arrematantes já cadastrados podem ser reutilizados ao
+registrar outro lote.
+
+As mesmas operações estão disponíveis na linha de comando:
+
+```powershell
+python -m leilao arrematante leiloes/2026-2/leilao.db --lote 14 --nome "Maria da Silva" --documento "123.456.789-00" --endereco "Rua das Flores, 123" --contato "(47) 99999-9999 / maria@example.com"
+
+python -m leilao recibo leiloes/2026-2/leilao.db --lote 14
+
+python -m leilao recibo leiloes/2026-2/leilao.db
+```
+
+Sem `--lote`, o comando `recibo` exporta todos os lotes com dados completos.
+
 ## Linha de comando
 
 A TUI é o fluxo recomendado, mas os comandos continuam disponíveis para automação.
@@ -400,9 +437,9 @@ Os comandos antigos de XLSX continuam disponíveis para arquivos legados:
 
 ## Banco de dados
 
-O banco SQLite guarda grupos, contas de depósito, lotes e bens. Os bens são ligados aos
-lotes por IDs internos; o código do patrimônio é a chave de negócio usada na busca e na
-reconciliação.
+O banco SQLite guarda grupos, contas de depósito, lotes, bens e arrematantes. Os bens
+são ligados aos lotes por IDs internos; o código do patrimônio é a chave de negócio
+usada na busca e na reconciliação.
 
 Regras conferidas pelo banco e pela validação:
 
@@ -413,13 +450,15 @@ Regras conferidas pelo banco e pela validação:
 - o mesmo código pode existir na Prefeitura e na Saúde;
 - todo lote precisa apontar para um grupo existente;
 - um lote pode apontar para uma conta, e a mesma conta pode ser usada por vários lotes;
+- um lote pode apontar para um arrematante, e o mesmo arrematante pode ser vinculado a
+  vários lotes;
 - todo bem precisa apontar para um lote existente ou ficar sem lote.
 
 O rateio é calculado na geração do relatório. Ele não é gravado no banco.
 
-Bancos criados antes do suporte a contas de depósito são migrados automaticamente. Os
-lotes existentes continuam usando a conta padrão do grupo até que uma conta específica
-seja escolhida.
+Bancos criados antes do suporte a contas de depósito ou a arrematantes são migrados
+automaticamente. Os lotes existentes continuam usando a conta padrão do grupo até que
+uma conta específica seja escolhida, e ficam sem arrematante até o cadastro.
 
 ## Planilha de entrada antiga
 
@@ -534,6 +573,7 @@ AuctionReport/
     edicao.py       movimentação e edição de bens/lotes/grupos
     relatorio.py    geração do Excel no formato do modelo
     exportacao.py   fluxo de exportação XLSX
+    recibo.py       geração dos recibos de entrega em PDF
     dialogos.py     seletores nativos de arquivos e pastas
     tui.py          interface TUI e entrada de caminhos
     cli.py          linha de comando
@@ -546,6 +586,7 @@ AuctionReport/
     test_contas.py
     test_atualizacao.py
     test_exportacao.py
+    test_recibo.py
     test_cli.py
     test_config_store.py
     test_importacao.py
@@ -560,6 +601,7 @@ AuctionReport/
   testar.sh                    execução dos testes no Linux
   assets/logo.svg              logo do projeto
   assets/logo.ico              ícone do executável Windows
+  assets/recibo/               cabeçalho, rodapé e marca d'água do recibo
   config.example.json          modelo de configuração com valores fictícios
   README.md
   README.pt-BR.md

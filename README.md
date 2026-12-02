@@ -45,6 +45,8 @@ to review, then export to PDF manually if needed.
 - Export the final report as **XLSX**.
 - Migrate an old input workbook (`.xlsx`) to the new database format.
 - Optionally generate an extra `Resumo` sheet for lot-by-lot checking.
+- Register the buyer data after the sale and issue **one delivery receipt PDF per
+  lot**, using the export date as the delivery date.
 
 ## Requirements
 
@@ -159,11 +161,12 @@ The TUI opens the main menu:
 3. **Editar leilão** — edits assets, lots, values and descriptions.
 4. **Atualizar com PDFs** — compares new PDFs with the current auction.
 5. **Exportar** — generates the XLSX report.
-6. **Conferir** — shows totals and warnings without generating files.
-7. **Grupos e contas** — edits groups and shared deposit accounts.
-8. **Migrar planilha antiga** — converts an old input workbook into a database.
-9. **Novo leilão vazio** — creates an empty auction with the default groups.
-10. **Configuração padrão** — edits the user configuration.
+6. **Recibos de entrega** — registers buyers after the sale and issues receipt PDFs.
+7. **Conferir** — shows totals and warnings without generating files.
+8. **Grupos e contas** — edits groups and shared deposit accounts.
+9. **Migrar planilha antiga** — converts an old input workbook into a database.
+10. **Novo leilão vazio** — creates an empty auction with the default groups.
+11. **Configuração padrão** — edits the user configuration.
 
 After opening an auction, the editing panel shows:
 
@@ -191,11 +194,12 @@ leiloes/
       projeto_de_lei.pdf
     exportacoes/
       2026-11-25_1430_relatorio.xlsx
+      recibo_lote_14_2026-12-02_143000.pdf
 ```
 
 - `leilao.db` is the source of truth.
 - `documentos/` keeps the source PDFs.
-- `exportacoes/` receives the generated XLSX files.
+- `exportacoes/` receives the generated XLSX files and delivery receipts.
 
 To back up an auction, copy the whole folder. To archive an auction, move the folder.
 No server is needed: SQLite is a single file and comes with Python.
@@ -362,6 +366,36 @@ Auxiliary sheets are created automatically from the data:
 
 The `Resumo` sheet is optional and can be included when exporting.
 
+## Delivery receipts
+
+After the auction is marked as held, the main menu option **Recibos de entrega**
+registers the buyer and generates the delivery receipt PDF.
+
+- The buyer data is collected only after the sale: name/company, CPF/CNPJ, address
+  and phone/email.
+- The same buyer can be linked to several lots, but each lot receives its own receipt.
+- A receipt requires the lot to have a sale value and a description, and the buyer to
+  have all four fields filled. Missing fields are listed before exporting.
+- The delivery date printed on the receipt is the date the PDF is exported.
+- Receipts are saved as `recibo_lote_XX_YYYY-MM-DD_HHMMSS.pdf` inside `exportacoes/`.
+- The layout follows the municipality receipt model, with header, watermark, footer
+  and signature line.
+
+The receipt menu also allows editing a buyer and unlinking a buyer from a lot.
+Existing buyers can be reused when registering another lot.
+
+The same operations are available on the command line:
+
+```powershell
+python -m leilao arrematante leiloes/2026-2/leilao.db --lote 14 --nome "Maria da Silva" --documento "123.456.789-00" --endereco "Rua das Flores, 123" --contato "(47) 99999-9999 / maria@example.com"
+
+python -m leilao recibo leiloes/2026-2/leilao.db --lote 14
+
+python -m leilao recibo leiloes/2026-2/leilao.db
+```
+
+Without `--lote`, the `recibo` command exports every lot whose data is complete.
+
 ## Command line
 
 The TUI is the recommended flow, but the commands remain available for automation.
@@ -402,9 +436,9 @@ The old XLSX commands are still available for legacy files:
 
 ## Database
 
-The SQLite database stores groups, deposit accounts, lots and assets. Assets are
-linked to lots by internal IDs; the asset code is the business key used for search and
-reconciliation.
+The SQLite database stores groups, deposit accounts, lots, assets and buyers. Assets
+are linked to lots by internal IDs; the asset code is the business key used for search
+and reconciliation.
 
 Rules enforced by the database and validation:
 
@@ -415,13 +449,15 @@ Rules enforced by the database and validation:
 - the same asset code may exist in Prefeitura and Saúde;
 - every lot must reference an existing group;
 - a lot may reference an account, and the same account may be used by several lots;
+- a lot may reference one buyer, and the same buyer may be linked to several lots;
 - every asset must reference an existing lot or have no lot.
 
 The value split is calculated when the report is generated. It is not stored in the
 database.
 
-Databases created before deposit-account support are migrated automatically. Existing
-lots keep using their group's default account until a specific account is selected.
+Databases created before deposit-account or buyer support are migrated automatically.
+Existing lots keep using their group's default account until a specific account is
+selected, and start without a buyer until one is registered.
 
 ## Legacy input workbook
 
@@ -535,6 +571,7 @@ AuctionReport/
     edicao.py       asset, lot and group editing
     relatorio.py    final Excel generation in the template layout
     exportacao.py   XLSX export workflow
+    recibo.py       delivery receipt PDF generation
     dialogos.py     native file and folder pickers
     tui.py          TUI and path input
     cli.py          command line
@@ -547,6 +584,7 @@ AuctionReport/
     test_contas.py
     test_atualizacao.py
     test_exportacao.py
+    test_recibo.py
     test_cli.py
     test_config_store.py
     test_importacao.py
@@ -561,6 +599,7 @@ AuctionReport/
   testar.sh                    test runner on Linux
   assets/logo.svg              project logo
   assets/logo.ico              Windows executable icon
+  assets/recibo/               receipt header, footer and watermark
   config.example.json          fictitious configuration template
   README.md
   README.pt-BR.md
