@@ -82,6 +82,7 @@ def _cmd_importar(args: argparse.Namespace) -> int:
     relatorios: list[tuple[str, str]] = []
     for label, caminho in (
         ("Prefeitura", args.prefeitura),
+        ("Educação", args.educacao),
         ("Saúde", args.saude),
     ):
         if caminho:
@@ -90,7 +91,7 @@ def _cmd_importar(args: argparse.Namespace) -> int:
                 return 1
             relatorios.append((label, caminho))
     if not relatorios:
-        print("ERRO: informe pelo menos --prefeitura ou --saude.")
+        print("ERRO: informe pelo menos --prefeitura, --educacao ou --saude.")
         return 1
     if args.pl and not Path(args.pl).exists():
         print(f"ERRO: arquivo não encontrado: {args.pl}")
@@ -118,6 +119,7 @@ def _cmd_novo(args: argparse.Namespace) -> int:
     relatorios: list[tuple[str, str]] = []
     for label, caminho in (
         ("Prefeitura", args.prefeitura),
+        ("Educação", args.educacao),
         ("Saúde", args.saude),
     ):
         if caminho:
@@ -126,7 +128,7 @@ def _cmd_novo(args: argparse.Namespace) -> int:
                 return 1
             relatorios.append((label, caminho))
     if not relatorios:
-        print("ERRO: informe pelo menos --prefeitura ou --saude.")
+        print("ERRO: informe pelo menos --prefeitura, --educacao ou --saude.")
         return 1
     if args.pl and not Path(args.pl).exists():
         print(f"ERRO: arquivo não encontrado: {args.pl}")
@@ -180,6 +182,7 @@ def _cmd_atualizar(args: argparse.Namespace) -> int:
     relatorios: list[tuple[str, str]] = []
     for label, caminho in (
         ("Prefeitura", args.prefeitura),
+        ("Educação", args.educacao),
         ("Saúde", args.saude),
     ):
         if caminho:
@@ -188,7 +191,7 @@ def _cmd_atualizar(args: argparse.Namespace) -> int:
                 return 1
             relatorios.append((label, caminho))
     if not relatorios:
-        print("ERRO: informe pelo menos --prefeitura ou --saude.")
+        print("ERRO: informe pelo menos --prefeitura, --educacao ou --saude.")
         return 1
     if args.pl and not Path(args.pl).exists():
         print(f"ERRO: arquivo não encontrado: {args.pl}")
@@ -375,6 +378,7 @@ def main(argv: list[str] | None = None) -> int:
         "novo", help="lê os PDFs e cria a pasta e o banco do leilão"
     )
     p_novo.add_argument("--prefeitura", help="PDF do relatório da Prefeitura")
+    p_novo.add_argument("--educacao", help="PDF do relatório da Educação")
     p_novo.add_argument("--saude", help="PDF do relatório da Saúde")
     p_novo.add_argument("--pl", help="PDF do projeto de lei com os lotes")
     p_novo.add_argument(
@@ -387,6 +391,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_at.add_argument("banco", nargs="?", default=BANCO_NOME)
     p_at.add_argument("--prefeitura", help="PDF novo da Prefeitura")
+    p_at.add_argument("--educacao", help="PDF novo da Educação")
     p_at.add_argument("--saude", help="PDF novo da Saúde")
     p_at.add_argument("--pl", help="PDF do projeto de lei")
     p_at.add_argument(
@@ -422,6 +427,7 @@ def main(argv: list[str] | None = None) -> int:
         "importar", help="(legado) lê os PDFs e cria a planilha de entrada"
     )
     p_imp.add_argument("--prefeitura", help="PDF do relatório da Prefeitura")
+    p_imp.add_argument("--educacao", help="PDF do relatório da Educação")
     p_imp.add_argument("--saude", help="PDF do relatório da Saúde")
     p_imp.add_argument("--pl", help="PDF do projeto de lei com os lotes")
     p_imp.add_argument(

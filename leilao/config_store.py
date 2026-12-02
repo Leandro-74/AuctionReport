@@ -17,11 +17,13 @@ class Configuracao:
     municipio: str = "MUNICÍPIO DE EXEMPLO"
     titulo_saude: str = "FUNDO MUNICIPAL DE SAÚDE"
     subtitulo_prefeitura: str = "Prefeitura Municipal"
+    subtitulo_educacao: str = "Secretaria de Educação"
     subtitulo_saude: str = "Fundo Municipal de Saúde"
     agencia: str = "0000-0 (Banco de Exemplo)"
     cnpj_municipio: str = "00.000.000/0001-00"
     cnpj_saude: str = "00.000.000/0001-01"
     conta_prefeitura: str = "00000-0"
+    conta_educacao: str = "00000-1"
     conta_saude: str = "00000-2"
 
 
@@ -29,11 +31,13 @@ CAMPOS = (
     ("municipio", "Nome do município"),
     ("titulo_saude", "Título do fundo de saúde"),
     ("subtitulo_prefeitura", "Subtítulo da Prefeitura"),
+    ("subtitulo_educacao", "Subtítulo da Educação"),
     ("subtitulo_saude", "Subtítulo da Saúde"),
     ("agencia", "Agência bancária padrão"),
     ("cnpj_municipio", "CNPJ do município"),
     ("cnpj_saude", "CNPJ do fundo de saúde"),
     ("conta_prefeitura", "Conta corrente da Prefeitura"),
+    ("conta_educacao", "Conta corrente da Educação"),
     ("conta_saude", "Conta corrente da Saúde"),
 )
 
@@ -41,11 +45,13 @@ _LEGADO = {
     "AUCTIONREPORT_MUNICIPIO": "municipio",
     "AUCTIONREPORT_TITULO_SAUDE": "titulo_saude",
     "AUCTIONREPORT_SUBTITULO_PREFEITURA": "subtitulo_prefeitura",
+    "AUCTIONREPORT_SUBTITULO_EDUCACAO": "subtitulo_educacao",
     "AUCTIONREPORT_SUBTITULO_SAUDE": "subtitulo_saude",
     "AUCTIONREPORT_AGENCIA": "agencia",
     "AUCTIONREPORT_CNPJ_MUNICIPIO": "cnpj_municipio",
     "AUCTIONREPORT_CNPJ_SAUDE": "cnpj_saude",
     "AUCTIONREPORT_CONTA_PREFEITURA": "conta_prefeitura",
+    "AUCTIONREPORT_CONTA_EDUCACAO": "conta_educacao",
     "AUCTIONREPORT_CONTA_SAUDE": "conta_saude",
 }
 

@@ -77,7 +77,7 @@ class Conta:
 
 @dataclass
 class Group:
-    """Uma aba do relatório (Prefeitura, Saúde...)."""
+    """Uma aba do relatório (Prefeitura, Educação, Saúde...)."""
 
     nome: str
     aba: str

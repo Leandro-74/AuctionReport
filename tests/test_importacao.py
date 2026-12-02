@@ -32,6 +32,12 @@ class ImportacaoTests(unittest.TestCase):
         grupo.id = 12345
         self.assertEqual(DEFAULT_GROUPS["Prefeitura"].id, original)
 
+    def test_grupo_padrao_da_educacao(self):
+        self.assertIn("Educação", DEFAULT_GROUPS)
+        grupo = group_for_source("Secretaria de Educação")
+        self.assertEqual(grupo.nome, "Educação")
+        self.assertEqual(grupo.aba, "Relatório Bens da Educação")
+
     def test_codigo_ambiguo_nao_e_associado(self):
         prefeitura = Asset(
             codigo="3500",
