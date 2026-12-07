@@ -378,6 +378,7 @@ principal cadastra o arrematante e gera o recibo de entrega em PDF.
   listados antes da exportação.
 - A data de entrega fica em branco no recibo (`Data: ____/____/____`) para ser
   preenchida a caneta no momento em que o arrematante recebe o bem.
+- As descrições dos lotes são justificadas entre as margens do texto.
 - Os recibos são salvos como `recibo_lote_XX_AAAA-MM-DD_HHMMSS.pdf` em `exportacoes/`.
 - O layout segue o modelo de recibo do município, com cabeçalho, marca d'água,
   rodapé e linha para assinatura.

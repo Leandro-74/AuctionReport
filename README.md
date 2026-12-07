@@ -378,6 +378,7 @@ registers the buyer and generates the delivery receipt PDF.
   have all four fields filled. Missing fields are listed before exporting.
 - The delivery date is left blank on the receipt (`Data: ____/____/____`) to be
   filled in by hand when the buyer receives the asset.
+- Lot descriptions are fully justified between the text margins.
 - Receipts are saved as `recibo_lote_XX_YYYY-MM-DD_HHMMSS.pdf` inside `exportacoes/`.
 - The layout follows the municipality receipt model, with header, watermark, footer
   and signature line.

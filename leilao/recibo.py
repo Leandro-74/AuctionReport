@@ -113,6 +113,32 @@ def _baseline(top: float, tamanho: float) -> float:
     return PAGE_H - top - tamanho * 0.8
 
 
+def _draw_justificado(
+    c: canvas.Canvas,
+    linha: str,
+    x: float,
+    y: float,
+    fonte: str,
+    tamanho: float,
+    largura: float,
+) -> None:
+    palavras = linha.split()
+    if len(palavras) < 2:
+        c.drawString(x, y, linha)
+        return
+    extra = (largura - stringWidth(linha, fonte, tamanho)) / (
+        len(palavras) - 1
+    )
+    if extra <= 0:
+        c.drawString(x, y, linha)
+        return
+    texto = c.beginText(x, y)
+    texto.setFont(fonte, tamanho)
+    texto.setWordSpace(extra)
+    texto.textOut(" ".join(palavras))
+    c.drawText(texto)
+
+
 def _draw_paragrafo(
     c: canvas.Canvas,
     texto: str,
@@ -123,13 +149,14 @@ def _draw_paragrafo(
     fonte: str = "Helvetica",
     tamanho: float = TAMANHO_TEXTO,
     entrelinha: float = ENTRELINHA,
-    centralizado: bool = False,
+    justificado: bool = False,
 ) -> float:
-    for linha in _wrap(texto, fonte, tamanho, largura):
+    linhas = _wrap(texto, fonte, tamanho, largura)
+    for indice, linha in enumerate(linhas):
         c.setFont(fonte, tamanho)
         y = _baseline(top, tamanho)
-        if centralizado:
-            c.drawCentredString(PAGE_W / 2, y, linha)
+        if justificado and indice < len(linhas) - 1:
+            _draw_justificado(c, linha, x, y, fonte, tamanho, largura)
         else:
             c.drawString(x, y, linha)
         top += entrelinha
@@ -217,7 +244,7 @@ def _desenhar_recibo(
         c,
         f"Descrição do Bem: {descricao}",
         top,
-        centralizado=True,
+        justificado=True,
     )
 
     c.setLineWidth(0.75)

@@ -10,6 +10,8 @@ import pdfplumber
 from leilao.entrada import DEFAULT_GROUPS
 from leilao.models import Arrematante, Lot, ReportData
 from leilao.recibo import (
+    LARGURA_TEXTO,
+    MARGEM,
     ReciboError,
     descricao_do_bem,
     exportar_recibo,
@@ -131,6 +133,26 @@ class ReciboTests(unittest.TestCase):
             self.assertIn("Lote nº: 02", textos[1])
             for texto in textos:
                 self.assertIn("MARIA DA SILVA", texto)
+
+    def test_descricao_do_bem_justificada(self):
+        data = _data()
+        data.lotes[0].descricao_pl = "01 " + (
+            "Mobiliário escolar em geral, contendo mesas e cadeiras. " * 10
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            caminho = Path(temp) / "recibo.pdf"
+            gerar_recibo(data, "01", caminho)
+            with pdfplumber.open(caminho) as pdf:
+                linhas = pdf.pages[0].extract_text_lines()
+        linha = next(
+            linha
+            for linha in linhas
+            if linha["text"].startswith("Descrição do Bem:")
+        )
+        self.assertAlmostEqual(linha["x0"], MARGEM, delta=1)
+        self.assertAlmostEqual(
+            linha["x1"], MARGEM + LARGURA_TEXTO, delta=2
+        )
 
     def test_exportar_recibo_nao_sobrescreve(self):
         data = _data()
