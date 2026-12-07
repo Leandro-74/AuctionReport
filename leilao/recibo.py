@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import sys
-from datetime import date, datetime
+from datetime import datetime
 from pathlib import Path
 
 from reportlab.lib.pagesizes import A4
@@ -168,7 +168,6 @@ def _desenhar_recibo(
     lote: Lot,
     arrematante: Arrematante,
     caminho: Path,
-    data_retirada: date,
 ) -> None:
     c = canvas.Canvas(str(caminho), pagesize=A4)
     c.setTitle(f"Recibo de Entrega - Lote {lote.numero}")
@@ -192,8 +191,7 @@ def _desenhar_recibo(
     )
     top += 6.1
 
-    data_formatada = data_retirada.strftime("%d/%m/%Y")
-    top = _draw_paragrafo(c, f"Data: {data_formatada}", top)
+    top = _draw_paragrafo(c, "Data: ____/____/____", top)
     top += 6.0
 
     top = _draw_paragrafo(
@@ -240,7 +238,7 @@ def _desenhar_recibo(
     c.save()
 
 
-def _nome_arquivo(data_retirada: date, lote: Lot) -> str:
+def _nome_arquivo(lote: Lot) -> str:
     numero = norm(lote.numero).lower()
     numero = re.sub(r"[^a-z0-9._-]+", "-", numero).strip("-._") or "lote"
     agora = datetime.now().strftime("%Y-%m-%d_%H%M%S")
@@ -251,8 +249,6 @@ def gerar_recibo(
     data: ReportData,
     lote_numero: str,
     caminho: str | Path,
-    *,
-    data_retirada: date | None = None,
 ) -> Path:
     """Write one receipt PDF for the given lot."""
     lote = _encontrar_lote(data, lote_numero)
@@ -267,9 +263,7 @@ def gerar_recibo(
     assert arrematante is not None
     caminho = Path(caminho).expanduser()
     caminho.parent.mkdir(parents=True, exist_ok=True)
-    _desenhar_recibo(
-        lote, arrematante, caminho, data_retirada or date.today()
-    )
+    _desenhar_recibo(lote, arrematante, caminho)
     return caminho
 
 
@@ -277,29 +271,23 @@ def exportar_recibo(
     data: ReportData,
     lote_numero: str,
     pasta: str | Path,
-    *,
-    data_retirada: date | None = None,
 ) -> Path:
     """Generate a receipt PDF with an automatic file name."""
     lote = _encontrar_lote(data, lote_numero)
     pasta = Path(pasta).expanduser()
     pasta.mkdir(parents=True, exist_ok=True)
-    nome = _nome_arquivo(data_retirada or date.today(), lote)
+    nome = _nome_arquivo(lote)
     caminho = pasta / nome
     contador = 2
     while caminho.exists():
         caminho = pasta / f"{Path(nome).stem}_{contador}.pdf"
         contador += 1
-    return gerar_recibo(
-        data, lote.numero, caminho, data_retirada=data_retirada
-    )
+    return gerar_recibo(data, lote.numero, caminho)
 
 
 def exportar_recibos_prontos(
     data: ReportData,
     pasta: str | Path,
-    *,
-    data_retirada: date | None = None,
 ) -> tuple[list[Path], list[tuple[Lot, list[str]]]]:
     """Export one PDF per ready lot and report the ones still pending."""
     gerados: list[Path] = []
@@ -309,9 +297,5 @@ def exportar_recibos_prontos(
         if pendencias:
             pendentes.append((lote, pendencias))
             continue
-        gerados.append(
-            exportar_recibo(
-                data, lote.numero, pasta, data_retirada=data_retirada
-            )
-        )
+        gerados.append(exportar_recibo(data, lote.numero, pasta))
     return gerados, pendentes

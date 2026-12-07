@@ -2060,7 +2060,8 @@ def recibos_entrega(estado: Estado) -> None:
         console.print(
             Panel(
                 "Cadastre os dados do arrematante depois da venda e gere um "
-                "recibo por lote. A data do recibo é a data da exportação.",
+                "recibo por lote. A data fica em branco para preencher a "
+                "caneta na entrega.",
                 title="Recibos de entrega",
                 border_style="blue",
             )

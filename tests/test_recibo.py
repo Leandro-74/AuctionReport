@@ -63,17 +63,12 @@ class ReciboTests(unittest.TestCase):
         data = _data()
         with tempfile.TemporaryDirectory() as temp:
             caminho = Path(temp) / "recibo.pdf"
-            gerar_recibo(
-                data,
-                "01",
-                caminho,
-                data_retirada=date(2026, 12, 2),
-            )
+            gerar_recibo(data, "01", caminho)
             self.assertTrue(caminho.exists())
             texto = _texto_pdf(caminho)
             for esperado in (
                 "Recibo de Entrega",
-                "Data: 02/12/2026",
+                "Data: ____/____/____",
                 "Nome/Empresa: MARIA DA SILVA",
                 "CPF/CNPJ: 123.456.789-00",
                 "Endereço: Rua das Flores",
@@ -84,6 +79,15 @@ class ReciboTests(unittest.TestCase):
                 "MARIA DA SILVA",
             ):
                 self.assertIn(esperado, texto)
+
+    def test_data_fica_em_branco_para_preenchimento_manual(self):
+        data = _data()
+        with tempfile.TemporaryDirectory() as temp:
+            caminho = Path(temp) / "recibo.pdf"
+            gerar_recibo(data, "01", caminho)
+            texto = _texto_pdf(caminho)
+            self.assertIn("Data: ____/____/____", texto)
+            self.assertNotIn(date.today().strftime("%d/%m/%Y"), texto)
 
     def test_exige_dados_do_arrematante(self):
         data = _data()
@@ -119,9 +123,7 @@ class ReciboTests(unittest.TestCase):
         data = _data()
         data.lotes.append(_lote(numero="02"))
         with tempfile.TemporaryDirectory() as temp:
-            caminhos, pendentes = exportar_recibos_prontos(
-                data, temp, data_retirada=date(2026, 12, 2)
-            )
+            caminhos, pendentes = exportar_recibos_prontos(data, temp)
             self.assertEqual(pendentes, [])
             self.assertEqual(len(caminhos), 2)
             textos = [_texto_pdf(caminho) for caminho in caminhos]

@@ -46,7 +46,7 @@ to review, then export to PDF manually if needed.
 - Migrate an old input workbook (`.xlsx`) to the new database format.
 - Optionally generate an extra `Resumo` sheet for lot-by-lot checking.
 - Register the buyer data after the sale and issue **one delivery receipt PDF per
-  lot**, using the export date as the delivery date.
+  lot**, with the delivery date left blank to be filled in by hand.
 
 ## Requirements
 
@@ -376,7 +376,8 @@ registers the buyer and generates the delivery receipt PDF.
 - The same buyer can be linked to several lots, but each lot receives its own receipt.
 - A receipt requires the lot to have a sale value and a description, and the buyer to
   have all four fields filled. Missing fields are listed before exporting.
-- The delivery date printed on the receipt is the date the PDF is exported.
+- The delivery date is left blank on the receipt (`Data: ____/____/____`) to be
+  filled in by hand when the buyer receives the asset.
 - Receipts are saved as `recibo_lote_XX_YYYY-MM-DD_HHMMSS.pdf` inside `exportacoes/`.
 - The layout follows the municipality receipt model, with header, watermark, footer
   and signature line.

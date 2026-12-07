@@ -48,7 +48,7 @@ necessário. Abra-o para revisar e exporte para PDF manualmente se precisar.
 - Migra uma planilha de entrada antiga (`.xlsx`) para o novo formato de banco.
 - Opcionalmente gera uma aba extra `Resumo` para conferência lote a lote.
 - Cadastra os dados do arrematante após a venda e emite **um recibo de entrega em PDF
-  por lote**, usando a data da exportação como data de retirada.
+  por lote**, com a data de entrega em branco para preenchimento manual.
 
 ## Requisitos
 
@@ -376,7 +376,8 @@ principal cadastra o arrematante e gera o recibo de entrega em PDF.
 - Para emitir um recibo, o lote precisa ter valor de venda e descrição, e o
   arrematante precisa ter os quatro campos preenchidos. Os campos pendentes são
   listados antes da exportação.
-- A data de retirada impressa no recibo é a data em que o PDF é exportado.
+- A data de entrega fica em branco no recibo (`Data: ____/____/____`) para ser
+  preenchida a caneta no momento em que o arrematante recebe o bem.
 - Os recibos são salvos como `recibo_lote_XX_AAAA-MM-DD_HHMMSS.pdf` em `exportacoes/`.
 - O layout segue o modelo de recibo do município, com cabeçalho, marca d'água,
   rodapé e linha para assinatura.
