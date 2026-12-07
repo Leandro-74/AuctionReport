@@ -28,6 +28,12 @@ def _lotes():
     ]
 
 
+def _lotes_dois():
+    return _lotes() + [
+        Lot(numero="02", valor=Decimal("200.00"), grupo="Prefeitura", secao="Móveis")
+    ]
+
+
 def _bens():
     return [
         Asset(lote="01", codigo="1", descricao="MESA", categoria="Mobiliário"),
@@ -182,6 +188,48 @@ class CliTests(unittest.TestCase):
         self.assertEqual(codigo, 0, saida_cmd)
         self.assertIn("Recibo gerado", saida_cmd)
         self.assertEqual(len(list(saida.glob("recibo_lote_01_*.pdf"))), 1)
+
+    def test_recibo_por_arrematante_agrupa_lotes(self):
+        entrada = self.raiz / "entrada.xlsx"
+        leilao = self.raiz / "2025-2"
+        saida = self.raiz / "recibos_arrematante"
+        write_entrada(entrada, _grupos(), _lotes_dois(), [])
+        self._rodar("migrar", str(entrada), "--pasta", str(leilao))
+
+        for lote in ("01", "02"):
+            codigo, saida_cmd = self._rodar(
+                "arrematante",
+                str(leilao),
+                "--lote",
+                lote,
+                "--nome",
+                "MARIA DA SILVA",
+                "--documento",
+                "123.456.789-00",
+                "--endereco",
+                "Rua das Flores, 123",
+                "--contato",
+                "(47) 99999-9999",
+            )
+            self.assertEqual(codigo, 0, saida_cmd)
+
+        codigo, saida_cmd = self._rodar(
+            "recibo",
+            str(leilao),
+            "--por-arrematante",
+            "--saida",
+            str(saida),
+        )
+        self.assertEqual(codigo, 0, saida_cmd)
+        self.assertIn("Recibo gerado", saida_cmd)
+        self.assertEqual(len(list(saida.glob("recibo_arrematante_*.pdf"))), 1)
+
+        saida_lote = self.raiz / "recibos_lote"
+        codigo, saida_cmd = self._rodar(
+            "recibo", str(leilao), "--saida", str(saida_lote)
+        )
+        self.assertEqual(codigo, 0, saida_cmd)
+        self.assertEqual(len(list(saida_lote.glob("recibo_lote_*.pdf"))), 2)
 
     def test_recibo_sem_arrematante_falha(self):
         entrada = self.raiz / "entrada.xlsx"

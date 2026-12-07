@@ -47,8 +47,8 @@ necessário. Abra-o para revisar e exporte para PDF manualmente se precisar.
 - Exporta o relatório final em **XLSX**.
 - Migra uma planilha de entrada antiga (`.xlsx`) para o novo formato de banco.
 - Opcionalmente gera uma aba extra `Resumo` para conferência lote a lote.
-- Cadastra os dados do arrematante após a venda e emite **um recibo de entrega em PDF
-  por lote**, com a data de entrega em branco para preenchimento manual.
+- Cadastra os dados do arrematante após a venda e emite **recibos de entrega por lote
+  ou por arrematante**, com a data de entrega em branco para preenchimento manual.
 
 ## Requisitos
 
@@ -371,15 +371,18 @@ principal cadastra o arrematante e gera o recibo de entrega em PDF.
 
 - Os dados do arrematante são coletados apenas após a venda: nome/empresa, CPF/CNPJ,
   endereço e telefone/email.
-- O mesmo arrematante pode ser vinculado a vários lotes, mas cada lote recebe o seu
-  próprio recibo.
+- **Por lote:** cada lote recebe um PDF independente.
+- **Por arrematante:** um PDF agrupa todos os lotes comprados pelo mesmo arrematante.
+  Quando o conteúdo não cabe em uma página, o recibo continua nas páginas seguintes.
 - Para emitir um recibo, o lote precisa ter valor de venda e descrição, e o
   arrematante precisa ter os quatro campos preenchidos. Os campos pendentes são
   listados antes da exportação.
 - A data de entrega fica em branco no recibo (`Data: ____/____/____`) para ser
   preenchida a caneta no momento em que o arrematante recebe o bem.
 - As descrições dos lotes são justificadas entre as margens do texto.
-- Os recibos são salvos como `recibo_lote_XX_AAAA-MM-DD_HHMMSS.pdf` em `exportacoes/`.
+- Os recibos por lote são salvos como `recibo_lote_XX_AAAA-MM-DD_HHMMSS.pdf` e os
+  recibos por arrematante como `recibo_arrematante_NOME_AAAA-MM-DD_HHMMSS.pdf` em
+  `exportacoes/`.
 - O layout segue o modelo de recibo do município, com cabeçalho, marca d'água,
   rodapé e linha para assinatura.
 
@@ -395,9 +398,13 @@ python -m leilao arrematante leiloes/2026-2/leilao.db --lote 14 --nome "Maria da
 python -m leilao recibo leiloes/2026-2/leilao.db --lote 14
 
 python -m leilao recibo leiloes/2026-2/leilao.db
+
+python -m leilao recibo leiloes/2026-2/leilao.db --por-arrematante
 ```
 
-Sem `--lote`, o comando `recibo` exporta todos os lotes com dados completos.
+Sem `--lote`, o comando `recibo` exporta cada lote pronto em um PDF separado. Com
+`--por-arrematante`, ele exporta um PDF por arrematante, agrupando todos os lotes do
+mesmo comprador.
 
 ## Linha de comando
 

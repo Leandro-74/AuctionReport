@@ -1,4 +1,4 @@
-"""Generate the delivery receipt PDF for an auction lot."""
+"""Generate the delivery receipt PDFs for auction lots."""
 
 from __future__ import annotations
 
@@ -24,6 +24,7 @@ ALTURA_RODAPE = 98.2
 TAMANHO_TITULO = 20.0
 TAMANHO_TEXTO = 12.0
 ENTRELINHA = 14.6
+LIMITE_CONTEUDO = 630.0
 
 ROTULOS_ARREMATANTE = (
     ("nome", "Nome/Empresa"),
@@ -70,12 +71,61 @@ def pendencias_recibo(data: ReportData, lote: Lot) -> list[str]:
     return pendencias
 
 
+def _lotes_do_arrematante(
+    data: ReportData, arrematante: Arrematante
+) -> list[Lot]:
+    if arrematante.id is None:
+        return []
+    return sorted(
+        (
+            lote
+            for lote in data.lotes
+            if lote.arrematante_id == arrematante.id
+        ),
+        key=lambda lote: lote.numero_int,
+    )
+
+
+def pendencias_recibo_arrematante(
+    data: ReportData, arrematante: Arrematante
+) -> list[str]:
+    """List what must be filled before issuing one receipt for the buyer."""
+    pendencias: list[str] = []
+    if not data.venda_realizada:
+        pendencias.append("venda do leilão ainda não registrada")
+    for atributo, rotulo in ROTULOS_ARREMATANTE:
+        if not getattr(arrematante, atributo).strip():
+            pendencias.append(f"{rotulo} não preenchido")
+    lotes = _lotes_do_arrematante(data, arrematante)
+    if not lotes:
+        pendencias.append("arrematante sem lotes vinculados")
+    for lote in lotes:
+        if not lote.valor_informado:
+            pendencias.append(
+                f"lote {lote.numero} sem valor de venda registrado"
+            )
+        if not descricao_do_bem(lote):
+            pendencias.append(
+                f"lote {lote.numero} com descrição do bem não preenchida"
+            )
+    return pendencias
+
+
 def _encontrar_lote(data: ReportData, numero: str) -> Lot:
     alvo = normalize_lot(numero)
     for lote in data.lotes:
         if normalize_lot(lote.numero) == alvo:
             return lote
     raise ReciboError(f"Lote {numero} não encontrado.")
+
+
+def _encontrar_arrematante(
+    data: ReportData, arrematante_id: int
+) -> Arrematante:
+    for arrematante in data.arrematantes:
+        if arrematante.id == arrematante_id:
+            return arrematante
+    raise ReciboError(f"Arrematante {arrematante_id} não encontrado.")
 
 
 def _wrap(texto: str, fonte: str, tamanho: float, largura: float) -> list[str]:
@@ -191,31 +241,80 @@ def _draw_cabecalho_rodape(c: canvas.Canvas) -> None:
     )
 
 
-def _desenhar_recibo(
-    lote: Lot,
-    arrematante: Arrematante,
-    caminho: Path,
-) -> None:
-    c = canvas.Canvas(str(caminho), pagesize=A4)
-    c.setTitle(f"Recibo de Entrega - Lote {lote.numero}")
-    c.setSubject("Recibo de entrega de bem arrematado em leilão")
+def _iniciar_pagina(
+    c: canvas.Canvas,
+    *,
+    continuacao: bool = False,
+    arrematante: Arrematante | None = None,
+) -> float:
     _draw_cabecalho_rodape(c)
-
+    titulo = (
+        "Recibo de Entrega (continuação)"
+        if continuacao
+        else "Recibo de Entrega"
+    )
     c.setFont("Helvetica-Bold", TAMANHO_TITULO)
     c.drawCentredString(
         PAGE_W / 2,
         _baseline(159.9, TAMANHO_TITULO),
-        "Recibo de Entrega",
+        titulo,
     )
-
     top = 196.5
-    top = _draw_paragrafo(
-        c,
-        "Este recibo tem por finalidade registrar a entrega do bem arrematado "
-        "em leilão, confirmando que o comprador recebeu o item conforme as "
-        "condições estabelecidas no edital e no momento da arrematação.",
-        top,
+    if continuacao and arrematante is not None:
+        top = _draw_paragrafo(
+            c,
+            f"Arrematante: {arrematante.nome}",
+            top,
+            fonte="Helvetica-Bold",
+        )
+        top += 6.0
+    return top
+
+
+def _nova_pagina(
+    c: canvas.Canvas,
+    arrematante: Arrematante,
+    titulo_secao: str,
+) -> float:
+    c.showPage()
+    top = _iniciar_pagina(
+        c, continuacao=True, arrematante=arrematante
     )
+    top = _draw_paragrafo(
+        c, titulo_secao, top, fonte="Helvetica-Bold"
+    )
+    top += 6.1
+    return top
+
+
+def _desenhar_recibos(
+    lotes: list[Lot],
+    arrematante: Arrematante,
+    caminho: Path,
+) -> None:
+    c = canvas.Canvas(str(caminho), pagesize=A4)
+    if len(lotes) == 1:
+        c.setTitle(f"Recibo de Entrega - Lote {lotes[0].numero}")
+    else:
+        c.setTitle(f"Recibo de Entrega - {arrematante.nome}")
+    c.setSubject("Recibo de entrega de bem arrematado em leilão")
+
+    top = _iniciar_pagina(c)
+    if len(lotes) == 1:
+        introducao = (
+            "Este recibo tem por finalidade registrar a entrega do bem "
+            "arrematado em leilão, confirmando que o comprador recebeu o "
+            "item conforme as condições estabelecidas no edital e no "
+            "momento da arrematação."
+        )
+    else:
+        introducao = (
+            "Este recibo tem por finalidade registrar a entrega dos bens "
+            "arrematados em leilão, confirmando que o comprador recebeu os "
+            "itens conforme as condições estabelecidas no edital e no "
+            "momento da arrematação."
+        )
+    top = _draw_paragrafo(c, introducao, top)
     top += 6.1
 
     top = _draw_paragrafo(c, "Data: ____/____/____", top)
@@ -232,20 +331,33 @@ def _desenhar_recibo(
         top += 6.0
 
     top += 8.7
+    singular = len(lotes) == 1
     top = _draw_paragrafo(
-        c, "Dados do Bem Leiloado:", top, fonte="Helvetica-Bold"
+        c,
+        "Dados do Bem Leiloado:" if singular else "Dados dos Bens Leiloados:",
+        top,
+        fonte="Helvetica-Bold",
     )
-    top += 0.0
-    top = _draw_paragrafo(c, f"Lote nº: {lote.numero}", top)
     top += 6.1
 
-    descricao = descricao_do_bem(lote)
-    _draw_paragrafo(
-        c,
-        f"Descrição do Bem: {descricao}",
-        top,
-        justificado=True,
+    titulo_continuacao = (
+        "Dados do Bem Leiloado (continuação):"
+        if singular
+        else "Dados dos Bens Leiloados (continuação):"
     )
+    for indice, lote in enumerate(lotes):
+        descricao = f"Descrição do Bem: {descricao_do_bem(lote)}"
+        linhas = _wrap(
+            descricao, "Helvetica", TAMANHO_TEXTO, LARGURA_TEXTO
+        )
+        altura = ENTRELINHA * (1 + len(linhas)) + 8.0
+        if indice > 0 and top + altura > LIMITE_CONTEUDO:
+            top = _nova_pagina(c, arrematante, titulo_continuacao)
+        top = _draw_paragrafo(c, f"Lote nº: {lote.numero}", top)
+        top += 6.1
+        top = _draw_paragrafo(c, descricao, top, justificado=True)
+        if indice < len(lotes) - 1:
+            top += 8.0
 
     c.setLineWidth(0.75)
     c.line(112.3, PAGE_H - 668.5, 482.6, PAGE_H - 668.5)
@@ -272,6 +384,23 @@ def _nome_arquivo(lote: Lot) -> str:
     return f"recibo_lote_{numero}_{agora}.pdf"
 
 
+def _nome_arquivo_arrematante(arrematante: Arrematante) -> str:
+    ident = norm(arrematante.nome).lower()
+    ident = re.sub(r"[^a-z0-9._-]+", "-", ident).strip("-._")
+    ident = ident[:40].strip("-._") or "arrematante"
+    agora = datetime.now().strftime("%Y-%m-%d_%H%M%S")
+    return f"recibo_arrematante_{ident}_{agora}.pdf"
+
+
+def _caminho_livre(pasta: Path, nome: str) -> Path:
+    caminho = pasta / nome
+    contador = 2
+    while caminho.exists():
+        caminho = pasta / f"{Path(nome).stem}_{contador}.pdf"
+        contador += 1
+    return caminho
+
+
 def gerar_recibo(
     data: ReportData,
     lote_numero: str,
@@ -290,7 +419,27 @@ def gerar_recibo(
     assert arrematante is not None
     caminho = Path(caminho).expanduser()
     caminho.parent.mkdir(parents=True, exist_ok=True)
-    _desenhar_recibo(lote, arrematante, caminho)
+    _desenhar_recibos([lote], arrematante, caminho)
+    return caminho
+
+
+def gerar_recibo_arrematante(
+    data: ReportData,
+    arrematante_id: int,
+    caminho: str | Path,
+) -> Path:
+    """Write one receipt PDF grouping all lots of the given buyer."""
+    arrematante = _encontrar_arrematante(data, arrematante_id)
+    pendencias = pendencias_recibo_arrematante(data, arrematante)
+    if pendencias:
+        raise ReciboError(
+            f"Não é possível emitir o recibo do arrematante "
+            f"'{arrematante.nome}': " + "; ".join(pendencias) + "."
+        )
+    lotes = _lotes_do_arrematante(data, arrematante)
+    caminho = Path(caminho).expanduser()
+    caminho.parent.mkdir(parents=True, exist_ok=True)
+    _desenhar_recibos(lotes, arrematante, caminho)
     return caminho
 
 
@@ -303,13 +452,47 @@ def exportar_recibo(
     lote = _encontrar_lote(data, lote_numero)
     pasta = Path(pasta).expanduser()
     pasta.mkdir(parents=True, exist_ok=True)
-    nome = _nome_arquivo(lote)
-    caminho = pasta / nome
-    contador = 2
-    while caminho.exists():
-        caminho = pasta / f"{Path(nome).stem}_{contador}.pdf"
-        contador += 1
+    caminho = _caminho_livre(pasta, _nome_arquivo(lote))
     return gerar_recibo(data, lote.numero, caminho)
+
+
+def exportar_recibo_arrematante(
+    data: ReportData,
+    arrematante_id: int,
+    pasta: str | Path,
+) -> Path:
+    """Generate a buyer receipt PDF with an automatic file name."""
+    arrematante = _encontrar_arrematante(data, arrematante_id)
+    pasta = Path(pasta).expanduser()
+    pasta.mkdir(parents=True, exist_ok=True)
+    caminho = _caminho_livre(
+        pasta, _nome_arquivo_arrematante(arrematante)
+    )
+    return gerar_recibo_arrematante(data, arrematante_id, caminho)
+
+
+def exportar_recibos_por_arrematante(
+    data: ReportData,
+    pasta: str | Path,
+) -> tuple[list[Path], list[tuple[Arrematante, list[str]]]]:
+    """Export one PDF per ready buyer and report the pending ones."""
+    gerados: list[Path] = []
+    pendentes: list[tuple[Arrematante, list[str]]] = []
+    for arrematante in sorted(
+        data.arrematantes, key=lambda a: norm(a.nome)
+    ):
+        if not _lotes_do_arrematante(data, arrematante):
+            continue
+        pendencias = pendencias_recibo_arrematante(data, arrematante)
+        if pendencias:
+            pendentes.append((arrematante, pendencias))
+            continue
+        if arrematante.id is None:
+            continue
+        gerados.append(
+            exportar_recibo_arrematante(data, arrematante.id, pasta)
+        )
+    return gerados, pendentes
 
 
 def exportar_recibos_prontos(

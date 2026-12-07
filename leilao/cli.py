@@ -29,7 +29,12 @@ from .entrada import importar_pdfs, ler_entrada, modelo_entrada, write_entrada
 from .exportacao import exportar
 from .models import Issue, ReportData, norm
 from .money import format_brl
-from .recibo import ReciboError, exportar_recibo, exportar_recibos_prontos
+from .recibo import (
+    ReciboError,
+    exportar_recibo,
+    exportar_recibos_por_arrematante,
+    exportar_recibos_prontos,
+)
 from .relatorio import gerar_relatorio
 
 
@@ -411,16 +416,25 @@ def _cmd_recibo(args: argparse.Namespace) -> int:
             caminho = exportar_recibo(data, args.lote, pasta)
             print(f"Recibo gerado: {caminho.resolve()}")
             return 0
-        gerados, pendentes = exportar_recibos_prontos(data, pasta)
+        if args.por_arrematante:
+            gerados, pendentes = exportar_recibos_por_arrematante(
+                data, pasta
+            )
+        else:
+            gerados, pendentes = exportar_recibos_prontos(data, pasta)
     except (ReciboError, OSError) as exc:
         print(f"ERRO: {exc}")
         return 1
 
     for caminho in gerados:
         print(f"Recibo gerado: {caminho.resolve()}")
-    for lote, pendencias in pendentes:
+    for item, pendencias in pendentes:
+        referencia = (
+            item.nome if args.por_arrematante else item.numero
+        )
         print(
-            f"PENDENTE: lote {lote.numero}: " + "; ".join(pendencias)
+            f"PENDENTE: {'arrematante' if args.por_arrematante else 'lote'} "
+            f"{referencia}: " + "; ".join(pendencias)
         )
     if not gerados:
         print("\nNenhum recibo foi gerado.")
@@ -543,9 +557,18 @@ def main(argv: list[str] | None = None) -> int:
         "recibo", help="gera recibos de entrega em PDF"
     )
     p_rec.add_argument("banco", nargs="?", default=BANCO_NOME)
-    p_rec.add_argument(
+    grupo_rec = p_rec.add_mutually_exclusive_group()
+    grupo_rec.add_argument(
         "--lote",
-        help="número do lote; sem esta opção gera todos os recibos prontos",
+        help="número do lote; gera um recibo independente para ele",
+    )
+    grupo_rec.add_argument(
+        "--por-arrematante",
+        action="store_true",
+        help=(
+            "gera um recibo por arrematante, agrupando todos os lotes "
+            "do mesmo comprador"
+        ),
     )
     p_rec.add_argument("--saida", help="pasta de saída dos PDFs")
     p_rec.set_defaults(func=_cmd_recibo)

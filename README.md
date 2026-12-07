@@ -45,8 +45,8 @@ to review, then export to PDF manually if needed.
 - Export the final report as **XLSX**.
 - Migrate an old input workbook (`.xlsx`) to the new database format.
 - Optionally generate an extra `Resumo` sheet for lot-by-lot checking.
-- Register the buyer data after the sale and issue **one delivery receipt PDF per
-  lot**, with the delivery date left blank to be filled in by hand.
+- Register the buyer data after the sale and issue **delivery receipts per lot or
+  per buyer**, with the delivery date left blank to be filled in by hand.
 
 ## Requirements
 
@@ -373,13 +373,16 @@ registers the buyer and generates the delivery receipt PDF.
 
 - The buyer data is collected only after the sale: name/company, CPF/CNPJ, address
   and phone/email.
-- The same buyer can be linked to several lots, but each lot receives its own receipt.
+- **Per lot:** each lot receives an independent PDF.
+- **Per buyer:** one PDF groups every lot bought by the same buyer. When the content
+  does not fit on one page, the receipt continues on the following pages.
 - A receipt requires the lot to have a sale value and a description, and the buyer to
   have all four fields filled. Missing fields are listed before exporting.
 - The delivery date is left blank on the receipt (`Data: ____/____/____`) to be
   filled in by hand when the buyer receives the asset.
 - Lot descriptions are fully justified between the text margins.
-- Receipts are saved as `recibo_lote_XX_YYYY-MM-DD_HHMMSS.pdf` inside `exportacoes/`.
+- Per-lot receipts are saved as `recibo_lote_XX_YYYY-MM-DD_HHMMSS.pdf` and per-buyer
+  receipts as `recibo_arrematante_NAME_YYYY-MM-DD_HHMMSS.pdf` inside `exportacoes/`.
 - The layout follows the municipality receipt model, with header, watermark, footer
   and signature line.
 
@@ -394,9 +397,13 @@ python -m leilao arrematante leiloes/2026-2/leilao.db --lote 14 --nome "Maria da
 python -m leilao recibo leiloes/2026-2/leilao.db --lote 14
 
 python -m leilao recibo leiloes/2026-2/leilao.db
+
+python -m leilao recibo leiloes/2026-2/leilao.db --por-arrematante
 ```
 
-Without `--lote`, the `recibo` command exports every lot whose data is complete.
+Without `--lote`, the `recibo` command exports every ready lot as a separate PDF.
+With `--por-arrematante`, it exports one PDF per buyer, grouping all lots of the same
+buyer.
 
 ## Command line
 

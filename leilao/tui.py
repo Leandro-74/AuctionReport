@@ -74,8 +74,10 @@ from .recibo import (
     ReciboError,
     descricao_do_bem,
     exportar_recibo,
+    exportar_recibos_por_arrematante,
     exportar_recibos_prontos,
     pendencias_recibo,
+    pendencias_recibo_arrematante,
 )
 
 console = Console()
@@ -2037,6 +2039,61 @@ def _exportar_recibos_prontos(estado: Estado) -> None:
     _pause()
 
 
+def _exportar_recibos_por_arrematante(estado: Estado) -> None:
+    data = estado.data
+    assert data is not None
+    prontos = [
+        arrematante
+        for arrematante in data.arrematantes
+        if lotes_do_arrematante(data, arrematante.id or 0)
+        and not pendencias_recibo_arrematante(data, arrematante)
+    ]
+    if not prontos:
+        _erro(
+            "Nenhum arrematante está pronto. Cadastre os dados de compra e "
+            "confira os lotes antes de exportar."
+        )
+        _pause()
+        return
+    total_lotes = sum(
+        len(lotes_do_arrematante(data, arrematante.id or 0))
+        for arrematante in prontos
+    )
+    if not _confirm(
+        f"Gerar {len(prontos)} recibo(s), um PDF por arrematante, "
+        f"agrupando {total_lotes} lote(s)?",
+        default=True,
+    ):
+        console.print("[dim]Cancelado.[/]")
+        _pause()
+        return
+    pasta = _pasta_saida_recibos(estado)
+    with console.status("[cyan]Gerando os recibos...[/]"):
+        gerados, pendentes = exportar_recibos_por_arrematante(
+            data, pasta
+        )
+    if gerados:
+        estado.ultima_exportacao = gerados[0]
+        _sucesso(
+            f"{len(gerados)} recibo(s) gerado(s) em:\n{pasta}"
+        )
+    if pendentes:
+        linhas = "\n".join(
+            f"• {arrematante.nome}: {'; '.join(pendencias)}"
+            for arrematante, pendencias in pendentes
+        )
+        console.print(
+            Panel(
+                linhas,
+                title="[bold yellow]Arrematantes sem recibo[/]",
+                border_style="yellow",
+            )
+        )
+    if _confirm("Abrir a pasta dos recibos agora?", default=True):
+        _open_file(pasta)
+    _pause()
+
+
 def recibos_entrega(estado: Estado) -> None:
     console.clear()
     _banner()
@@ -2060,8 +2117,9 @@ def recibos_entrega(estado: Estado) -> None:
         console.print(
             Panel(
                 "Cadastre os dados do arrematante depois da venda e gere um "
-                "recibo por lote. A data fica em branco para preencher a "
-                "caneta na entrega.",
+                "recibo por lote ou um recibo por arrematante, agrupando os "
+                "lotes do mesmo comprador. A data fica em branco para "
+                "preencher a caneta na entrega.",
                 title="Recibos de entrega",
                 border_style="blue",
             )
@@ -2073,8 +2131,13 @@ def recibos_entrega(estado: Estado) -> None:
                 ("1", "Cadastrar arrematante", "Vincular os dados a um lote"),
                 ("2", "Editar arrematante", "Corrigir os dados cadastrados"),
                 ("3", "Exportar recibo de um lote", "Gerar um PDF"),
-                ("4", "Exportar recibos prontos", "Um PDF separado por lote"),
-                ("5", "Remover vínculo do lote", "Desvincular o arrematante"),
+                ("4", "Exportar recibos por lote", "Um PDF separado por lote"),
+                (
+                    "5",
+                    "Exportar recibos por arrematante",
+                    "Um PDF com todos os lotes do mesmo comprador",
+                ),
+                ("6", "Remover vínculo do lote", "Desvincular o arrematante"),
                 ("0", "Voltar", ""),
             ],
         )
@@ -2088,6 +2151,8 @@ def recibos_entrega(estado: Estado) -> None:
             elif opcao == "4":
                 _exportar_recibos_prontos(estado)
             elif opcao == "5":
+                _exportar_recibos_por_arrematante(estado)
+            elif opcao == "6":
                 _remover_vinculo_arrematante(estado)
             elif opcao == "0":
                 return
